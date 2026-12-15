@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\ProductStatus;
+use App\Http\Requests\ProductRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -24,7 +26,7 @@ class ProductApiTest extends TestCase
         Storage::fake('public');
     }
 
-    public function test_admin_can_create_product_with_image(): void
+    public function test_admin_can_create_product_with_several_images(): void
     {
         $category = Category::factory()->create();
 
@@ -35,16 +37,21 @@ class ProductApiTest extends TestCase
             'stock' => '10',
             'description' => '',
             'status' => 'draft',
-            'image' => UploadedFile::fake()->image('kanal.jpg'),
+            'images' => [UploadedFile::fake()->image('depan.jpg'), UploadedFile::fake()->image('samping.jpg')],
+            'image_order' => ['new:1', 'new:0'],
         ], ['Accept' => 'application/json']);
 
         $response->assertCreated()
             ->assertJsonPath('data.slug', 'kanal-c-75')
             ->assertJsonPath('data.price', 98000)
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.category.id', $category->id);
+            ->assertJsonPath('data.category.id', $category->id)
+            ->assertJsonCount(2, 'data.images');
 
-        Storage::disk('public')->assertExists(Product::first()->image_path);
+        $images = Product::first()->images;
+        $this->assertSame([0, 1], $images->pluck('position')->all());
+        $this->assertSame($images[0]->url(), $response->json('data.image_url'));
+        $images->each(fn (ProductImage $image) => Storage::disk('public')->assertExists($image->path));
     }
 
     public function test_invalid_product_input_is_rejected(): void
@@ -66,35 +73,98 @@ class ProductApiTest extends TestCase
 
     public function test_non_image_upload_is_rejected(): void
     {
-        $category = Category::factory()->create();
-
         $this->post('/api/admin/products', [
-            'name' => 'Produk',
-            'category_id' => $category->id,
-            'price' => 1000,
-            'stock' => 1,
-            'status' => 'draft',
-            'image' => UploadedFile::fake()->create('dokumen.pdf', 10, 'application/pdf'),
-        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('image');
+            ...$this->validInput(),
+            'images' => [UploadedFile::fake()->create('dokumen.pdf', 10, 'application/pdf')],
+        ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('images.0');
     }
 
-    public function test_replacing_image_deletes_the_old_file(): void
+    public function test_image_order_sets_cover_and_removes_unlisted_images(): void
     {
-        $oldPath = UploadedFile::fake()->image('lama.jpg')->store('products', 'public');
-        $product = Product::factory()->create(['image_path' => $oldPath]);
+        $product = Product::factory()->create();
+        [$first, $second, $third] = [$this->storeImage($product, 0), $this->storeImage($product, 1), $this->storeImage($product, 2)];
 
         $this->post("/api/admin/products/{$product->id}", [
             '_method' => 'PUT',
-            'name' => $product->name,
-            'category_id' => $product->category_id,
-            'price' => 5000,
-            'stock' => 3,
-            'status' => 'published',
-            'image' => UploadedFile::fake()->image('baru.png'),
-        ], ['Accept' => 'application/json'])->assertOk();
+            ...$this->validInput($product),
+            'images' => [UploadedFile::fake()->image('baru.png')],
+            'image_order' => ["id:{$third->id}", 'new:0', "id:{$first->id}"],
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.images.0.id', $third->id)
+            ->assertJsonPath('data.images.2.id', $first->id)
+            ->assertJsonPath('data.image_url', $third->url());
 
-        Storage::disk('public')->assertMissing($oldPath);
-        Storage::disk('public')->assertExists($product->fresh()->image_path);
+        $this->assertSame([0, 1, 2], $product->images()->pluck('position')->all());
+        $this->assertModelMissing($second);
+        Storage::disk('public')->assertMissing($second->path);
+        Storage::disk('public')->assertExists([$first->path, $third->path]);
+    }
+
+    public function test_empty_image_order_removes_all_images(): void
+    {
+        $product = Product::factory()->create();
+        $image = $this->storeImage($product);
+
+        $this->post("/api/admin/products/{$product->id}", [
+            '_method' => 'PUT',
+            ...$this->validInput($product),
+            'image_order' => '',
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonPath('data.image_url', null)
+            ->assertJsonCount(0, 'data.images');
+
+        Storage::disk('public')->assertMissing($image->path);
+    }
+
+    public function test_without_image_order_existing_images_are_kept_and_uploads_appended(): void
+    {
+        $product = Product::factory()->create();
+        $cover = $this->storeImage($product);
+
+        $this->post("/api/admin/products/{$product->id}", [
+            '_method' => 'PUT',
+            ...$this->validInput($product),
+            'images' => [UploadedFile::fake()->image('tambahan.jpg')],
+        ], ['Accept' => 'application/json'])
+            ->assertOk()
+            ->assertJsonCount(2, 'data.images')
+            ->assertJsonPath('data.images.0.id', $cover->id);
+    }
+
+    public function test_image_order_cannot_use_images_of_another_product(): void
+    {
+        $product = Product::factory()->create();
+        $foreignImage = $this->storeImage(Product::factory()->create());
+
+        $this->post("/api/admin/products/{$product->id}", [
+            '_method' => 'PUT',
+            ...$this->validInput($product),
+            'image_order' => ["id:{$foreignImage->id}"],
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('image_order');
+
+        $this->assertModelExists($foreignImage);
+    }
+
+    public function test_product_cannot_exceed_the_image_limit(): void
+    {
+        $product = Product::factory()->create();
+        foreach (range(0, ProductRequest::MAX_IMAGES - 1) as $position) {
+            $this->storeImage($product, $position);
+        }
+
+        $this->post("/api/admin/products/{$product->id}", [
+            '_method' => 'PUT',
+            ...$this->validInput($product),
+            'images' => [UploadedFile::fake()->image('lebih.jpg')],
+        ], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.images.0', 'Maksimal '.ProductRequest::MAX_IMAGES.' gambar per produk.');
+
+        $this->assertSame(ProductRequest::MAX_IMAGES, $product->images()->count());
     }
 
     public function test_status_can_be_changed_and_is_reflected_in_catalog(): void
@@ -177,8 +247,8 @@ class ProductApiTest extends TestCase
 
     public function test_many_products_can_be_deleted_at_once_with_their_images(): void
     {
-        $path = UploadedFile::fake()->image('foto.jpg')->store('products', 'public');
-        $withImage = Product::factory()->create(['image_path' => $path]);
+        $withImage = Product::factory()->create();
+        $path = $this->storeImage($withImage)->path;
         $withoutImage = Product::factory()->create();
         $kept = Product::factory()->create();
 
@@ -202,15 +272,15 @@ class ProductApiTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_deleting_product_removes_its_image(): void
+    public function test_deleting_product_removes_its_images(): void
     {
-        $path = UploadedFile::fake()->image('foto.jpg')->store('products', 'public');
-        $product = Product::factory()->create(['image_path' => $path]);
+        $product = Product::factory()->create();
+        $paths = [$this->storeImage($product, 0)->path, $this->storeImage($product, 1)->path];
 
         $this->deleteJson("/api/admin/products/{$product->id}")->assertOk();
 
         $this->assertModelMissing($product);
-        Storage::disk('public')->assertMissing($path);
+        Storage::disk('public')->assertMissing($paths);
     }
 
     public function test_dashboard_returns_summary(): void
@@ -226,5 +296,29 @@ class ProductApiTest extends TestCase
             ->assertJsonPath('data.status_counts.'.ProductStatus::Archived->value, 1)
             ->assertJsonPath('data.total_categories', 3)
             ->assertJsonCount(3, 'data.latest_products');
+    }
+
+    /**
+     * Field wajib produk yang valid; diisi dari produk bila diberikan.
+     *
+     * @return array<string, mixed>
+     */
+    private function validInput(?Product $product = null): array
+    {
+        return [
+            'name' => $product->name ?? 'Produk Uji',
+            'category_id' => $product->category_id ?? Category::factory()->create()->id,
+            'price' => 5000,
+            'stock' => 3,
+            'status' => 'published',
+        ];
+    }
+
+    private function storeImage(Product $product, int $position = 0): ProductImage
+    {
+        return $product->images()->create([
+            'path' => UploadedFile::fake()->image("foto-{$position}.jpg")->store('products', 'public'),
+            'position' => $position,
+        ]);
     }
 }

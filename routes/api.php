@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\ProductController;
+use App\Http\Controllers\Api\Admin\StockAlertController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +33,7 @@ Route::prefix('catalog')->name('catalog.')->controller(CatalogController::class)
 
 Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::get('stock-alerts', StockAlertController::class)->name('stock-alerts');
     Route::apiResource('categories', CategoryController::class);
     // Route aksi massal didaftarkan sebelum apiResource agar tidak tertangkap sebagai {product}.
     Route::patch('products/bulk-status', [ProductController::class, 'bulkUpdateStatus'])->name('products.bulk-status');

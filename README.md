@@ -66,16 +66,17 @@ Feature test memakai SQLite in-memory, sehingga tidak menyentuh database MySQL:
 php artisan test
 ```
 
-Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan produk published, filter & pencarian, validasi, hapus kategori berisi produk, upload/ganti/hapus gambar, perubahan status, dashboard, "ingat perangkat", dan reset kata sandi.
+Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan produk published, filter & pencarian, validasi, hapus kategori berisi produk, upload beberapa gambar, cover & urutan galeri, hapus gambar, batas jumlah gambar, perubahan status, dashboard & KPI, notifikasi stok, filter stok/foto, "ingat perangkat", dan reset kata sandi.
 
 ## Fitur
 
 - **Login admin** dengan token Bearer (Laravel Sanctum), dibatasi 5 percobaan per menit.
   - **Ingat perangkat ini**: token berlaku 30 hari; tanpa itu 12 jam.
   - **Lupa kata sandi**: link reset (berlaku 60 menit) dikirim ke email; setelah kata sandi diganti, semua sesi lama dicabut.
-- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru.
+- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), Published tanpa foto, draft lebih dari 7 hari; nilai stok katalog (harga × stok produk Published); dan kategori tanpa produk Published.
+- **Notifikasi stok**: daftar produk Published yang stoknya habis atau menipis untuk ikon lonceng di header admin.
 - **Kategori (CRUD)**: nama unik, slug otomatis. Kategori yang masih memiliki produk **tidak dapat dihapus** (409), dijaga juga oleh foreign key `restrict` di database.
-- **Produk (CRUD)**: nama, kategori, harga, stok, deskripsi, status, gambar opsional (JPG/PNG/WEBP, maks. 2 MB). Ganti/hapus gambar atau hapus produk ikut menghapus file lamanya.
+- **Produk (CRUD)**: nama, kategori, harga, stok, deskripsi, status, dan galeri gambar opsional (maks. 8 gambar, JPG/PNG/WEBP maks. 2 MB per gambar). Gambar pertama adalah **cover**. Gambar yang dibuang atau produk yang dihapus ikut menghapus file-nya.
 - **Pencarian & filter**: admin berdasarkan nama, kategori, dan status; katalog berdasarkan nama dan kategori.
 - **Status publikasi**: `draft`, `published`, `archived`. Hanya `published` yang tampil di katalog; detail produk non-published dibalas 404.
 - **Validasi & error**: semua input lewat Form Request dengan pesan bahasa Indonesia; semua error API dibalas JSON yang konsisten.
@@ -106,15 +107,22 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
-| GET | `/admin/dashboard` | Ringkasan data |
+| GET | `/admin/dashboard` | Ringkasan data + KPI (`attention`, `inventory_value`, `empty_categories`) |
+| GET | `/admin/stock-alerts` | Produk Published dengan stok habis/menipis (maks. 20, stok tersedikit dulu) + `meta.total`, `meta.out_of_stock`, `meta.threshold` |
 | GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |
-| GET | `/admin/products?search=&category_id=&status=&sort=&direction=&page=&per_page=` | Daftar semua status + pencarian & filter. `sort` = `created_at`/`name`/`price`/`stock`, `direction` = `asc`/`desc` (bawaan: terbaru) |
-| POST | `/admin/products` | Tambah (`multipart/form-data`, field `image` opsional) |
-| GET, PUT, DELETE | `/admin/products/{id}` | Detail / ubah / hapus. Ubah dengan file dikirim sebagai `POST` + `_method=PUT`; `remove_image=1` menghapus gambar |
+| GET | `/admin/products?search=&category_id=&status=&stock=&image=&sort=&direction=&page=&per_page=` | Daftar semua status + pencarian & filter. `stock` = `out` (habis) / `low` (≤ 10), `image=none` = tanpa gambar. `sort` = `created_at`/`name`/`price`/`stock`, `direction` = `asc`/`desc` (bawaan: terbaru) |
+| POST | `/admin/products` | Tambah (`multipart/form-data`): `images[]` file baru, `image_order[]` susunan galeri (lihat di bawah) |
+| GET, PUT, DELETE | `/admin/products/{id}` | Detail / ubah / hapus. Ubah dengan file dikirim sebagai `POST` + `_method=PUT` |
 | PATCH | `/admin/products/{id}/status` | Ubah status saja |
 | PATCH | `/admin/products/bulk-status` | Ubah status banyak produk: `{ ids: [..], status }` (maks. 100) |
 | POST | `/admin/products/bulk-delete` | Hapus banyak produk beserta gambarnya: `{ ids: [..] }` (maks. 100) |
+
+**Galeri gambar produk.** Respons produk berisi `images: [{ id, url }]` (indeks 0 = cover) dan `image_url` (URL cover). Saat tambah/ubah:
+
+- `images[]`: file baru.
+- `image_order[]`: susunan akhir galeri, berisi `id:{id gambar lama}` atau `new:{indeks di images[]}`. Elemen pertama menjadi cover; gambar lama yang tidak disebut dihapus. `image_order` kosong menghapus semua gambar.
+- Tanpa `image_order`, gambar lama tetap dan file baru ditambahkan di belakang.
 
 Format error:
 
@@ -153,7 +161,7 @@ app/
 │   ├── Controllers/Api/
 │   │   ├── AuthController.php              # login, logout, me, lupa & reset kata sandi
 │   │   ├── CatalogController.php           # katalog publik
-│   │   └── Admin/{Dashboard,Category,Product}Controller.php
+│   │   └── Admin/{Dashboard,Category,Product,StockAlert}Controller.php
 │   ├── Requests/                           # validasi + pesan bahasa Indonesia
 │   └── Resources/                          # bentuk JSON (Category, Product, User)
 bootstrap/app.php                           # error API selalu JSON
@@ -168,7 +176,8 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 ### Desain database
 
 - **categories**: `id`, `name` (unik), `slug` (unik), `description`, timestamps.
-- **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), `image_path`, timestamps.
+- **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
+- **product_images**: `id`, `product_id` (FK → products, `cascade on delete`), `path`, `position` (0 = cover), timestamps. Index (`product_id`, `position`).
 - **users** + **personal_access_tokens** (Sanctum) + **password_reset_tokens** bawaan Laravel.
 
 ### Alasan desain singkat

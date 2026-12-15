@@ -3,12 +3,13 @@
 namespace App\Http\Resources;
 
 use App\Models\Product;
+use App\Models\ProductImage;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 /**
- * Relasi `category` wajib sudah di-eager load oleh controller.
+ * Relasi `category` dan `images` wajib sudah di-eager load oleh controller.
+ * `images` terurut dengan cover di indeks 0; `image_url` adalah URL cover.
  *
  * @mixin Product
  */
@@ -28,7 +29,11 @@ class ProductResource extends JsonResource
             'stock' => $this->stock,
             'description' => $this->description,
             'status' => $this->status,
-            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
+            'image_url' => $this->images->first()?->url(),
+            'images' => $this->images->map(fn (ProductImage $image) => [
+                'id' => $image->id,
+                'url' => $image->url(),
+            ])->values(),
             'category' => [
                 'id' => $this->category->id,
                 'name' => $this->category->name,

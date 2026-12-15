@@ -10,12 +10,18 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['category_id', 'name', 'price', 'stock', 'description', 'status', 'image_path'])]
+#[Fillable(['category_id', 'name', 'price', 'stock', 'description', 'status'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
     use HasFactory, HasUniqueSlug;
+
+    /**
+     * Stok di atas 0 sampai batas ini dianggap menipis (sama dengan LOW_STOCK_THRESHOLD di frontend).
+     */
+    public const LOW_STOCK_THRESHOLD = 10;
 
     /**
      * @return array<string, string>
@@ -35,6 +41,16 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Gambar produk berurutan; elemen pertama adalah cover.
+     *
+     * @return HasMany<ProductImage, $this>
+     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(ProductImage::class)->orderBy('position')->orderBy('id');
     }
 
     /**
@@ -61,6 +77,50 @@ class Product extends Model
         if ($term !== '') {
             $query->where('name', 'like', '%'.addcslashes($term, '%_\\').'%');
         }
+    }
+
+    /**
+     * Stok habis (0).
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function outOfStock(Builder $query): void
+    {
+        $query->where('stock', 0);
+    }
+
+    /**
+     * Stok menipis: masih ada, tapi tidak lebih dari LOW_STOCK_THRESHOLD.
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function lowStock(Builder $query): void
+    {
+        $query->whereBetween('stock', [1, self::LOW_STOCK_THRESHOLD]);
+    }
+
+    /**
+     * Stok habis atau menipis (perlu diisi ulang).
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function needsRestock(Builder $query): void
+    {
+        $query->where('stock', '<=', self::LOW_STOCK_THRESHOLD);
+    }
+
+    /**
+     * Produk tanpa satu pun gambar.
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function withoutImages(Builder $query): void
+    {
+        $query->doesntHave('images');
     }
 
     /**

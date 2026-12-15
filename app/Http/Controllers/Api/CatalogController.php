@@ -22,7 +22,7 @@ class CatalogController extends Controller
     {
         $products = Product::query()
             ->published()
-            ->with('category')
+            ->with(['category', 'images'])
             ->search($request->string('search')->toString())
             ->when(
                 $request->filled('category'),
@@ -42,7 +42,7 @@ class CatalogController extends Controller
     {
         $product = Product::query()
             ->published()
-            ->with('category')
+            ->with(['category', 'images'])
             ->where('slug', $slug)
             ->firstOrFail();
 

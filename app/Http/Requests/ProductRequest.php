@@ -3,15 +3,28 @@
 namespace App\Http\Requests;
 
 use App\Enums\ProductStatus;
+use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Dipakai untuk tambah maupun ubah produk (dikirim sebagai multipart/form-data).
+ *
+ * Gambar: `images[]` berisi file baru, `image_order[]` adalah susunan akhir galeri dengan
+ * token `id:{id gambar lama}` atau `new:{indeks di images[]}`. Token pertama menjadi cover.
+ * Gambar lama yang tidak disebut di `image_order` dihapus; `image_order` kosong menghapus
+ * semua gambar. Tanpa `image_order`, gambar lama dipertahankan dan file baru ditambahkan
+ * di belakangnya.
  */
 class ProductRequest extends FormRequest
 {
+    public const MAX_IMAGES = 8;
+
+    private const ORDER_TOKEN = '/^(id|new):(\d+)$/';
+
     /**
      * Akses sudah dijaga middleware auth:sanctum di route admin.
      */
@@ -33,9 +46,109 @@ class ProductRequest extends FormRequest
             'stock' => ['required', 'integer', 'min:0', 'max:4294967295'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::enum(ProductStatus::class)],
-            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
-            'remove_image' => ['sometimes', 'boolean'],
+            'images' => ['nullable', 'array', 'max:'.self::MAX_IMAGES],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'image_order' => ['sometimes', 'nullable', 'array', 'max:'.self::MAX_IMAGES],
+            'image_order.*' => ['string', 'distinct', 'regex:'.self::ORDER_TOKEN],
         ];
+    }
+
+    /**
+     * Token `id:` harus milik produk ini, token `new:` harus menunjuk file yang diunggah,
+     * dan total gambar akhir tidak melebihi batas.
+     *
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if ($validator->errors()->hasAny(['images', 'images.*', 'image_order', 'image_order.*'])) {
+                return;
+            }
+
+            $uploadCount = count($this->uploadedImages());
+            $ownedIds = $this->product()?->images()->pluck('id')->all() ?? [];
+            foreach ($this->imageOrder() ?? [] as $token) {
+                [$kind, $reference] = $this->parseToken($token);
+                $isValid = $kind === 'id' ? in_array($reference, $ownedIds, true) : $reference < $uploadCount;
+
+                if (! $isValid) {
+                    $validator->errors()->add('image_order', 'Susunan gambar tidak valid. Muat ulang halaman lalu coba lagi.');
+
+                    return;
+                }
+            }
+
+            if (count($this->finalImageOrder($ownedIds)) > self::MAX_IMAGES) {
+                $validator->errors()->add('images', 'Maksimal '.self::MAX_IMAGES.' gambar per produk.');
+            }
+        }];
+    }
+
+    /**
+     * Data kolom produk saja (tanpa field gambar).
+     *
+     * @return array<string, mixed>
+     */
+    public function productAttributes(): array
+    {
+        return $this->safe()->except(['images', 'image_order']);
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    public function uploadedImages(): array
+    {
+        return array_values($this->file('images', []));
+    }
+
+    /**
+     * Susunan akhir galeri: token terurut, file baru yang tidak disebut ditambahkan di belakang.
+     *
+     * @param  list<int>  $existingIds  id gambar lama sesuai urutan saat ini
+     * @return list<array{0: 'id'|'new', 1: int}>
+     */
+    public function finalImageOrder(array $existingIds): array
+    {
+        $tokens = $this->imageOrder() ?? array_map(fn (int $id) => "id:{$id}", $existingIds);
+
+        foreach (array_keys($this->uploadedImages()) as $index) {
+            if (! in_array("new:{$index}", $tokens, true)) {
+                $tokens[] = "new:{$index}";
+            }
+        }
+
+        return array_map($this->parseToken(...), $tokens);
+    }
+
+    /**
+     * @return list<string>|null null bila field tidak dikirim
+     */
+    private function imageOrder(): ?array
+    {
+        if (! $this->exists('image_order')) {
+            return null;
+        }
+
+        return array_values((array) $this->input('image_order', []));
+    }
+
+    /**
+     * @return array{0: 'id'|'new', 1: int}
+     */
+    private function parseToken(string $token): array
+    {
+        preg_match(self::ORDER_TOKEN, $token, $matches);
+
+        return [$matches[1], (int) $matches[2]];
+    }
+
+    private function product(): ?Product
+    {
+        $product = $this->route('product');
+
+        return $product instanceof Product ? $product : null;
     }
 
     /**
@@ -60,10 +173,17 @@ class ProductRequest extends FormRequest
             'description.max' => 'Deskripsi maksimal 5000 karakter.',
             'status.required' => 'Status wajib dipilih.',
             'status.enum' => 'Status tidak valid.',
-            'image.image' => 'File harus berupa gambar.',
-            'image.mimes' => 'Gambar harus berformat JPG, PNG, atau WEBP.',
-            'image.max' => 'Ukuran gambar maksimal 2 MB.',
-            'image.uploaded' => 'Gambar gagal diunggah. Ukuran maksimal 2 MB.',
+            'images.array' => 'Gambar tidak valid.',
+            'images.max' => 'Maksimal '.self::MAX_IMAGES.' gambar per produk.',
+            'images.*.image' => 'File harus berupa gambar.',
+            'images.*.mimes' => 'Gambar harus berformat JPG, PNG, atau WEBP.',
+            'images.*.max' => 'Ukuran tiap gambar maksimal 2 MB.',
+            'images.*.uploaded' => 'Gambar gagal diunggah. Ukuran maksimal 2 MB.',
+            'image_order.array' => 'Susunan gambar tidak valid.',
+            'image_order.max' => 'Maksimal '.self::MAX_IMAGES.' gambar per produk.',
+            'image_order.*.distinct' => 'Susunan gambar tidak valid.',
+            'image_order.*.regex' => 'Susunan gambar tidak valid.',
+            'image_order.*.string' => 'Susunan gambar tidak valid.',
         ];
     }
 }

@@ -10,16 +10,21 @@ use App\Http\Requests\ProductRequest;
 use App\Http\Requests\UpdateProductStatusRequest;
 use App\Http\Resources\ProductResource;
 use App\Models\Product;
+use App\Models\ProductImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ProductController extends Controller
 {
     private const IMAGE_DIRECTORY = 'products';
+
+    private const RELATIONS = ['category', 'images'];
 
     /**
      * Kolom yang boleh dipakai untuk mengurutkan daftar admin (nilai `sort`).
@@ -30,6 +35,7 @@ class ProductController extends Controller
      * Daftar produk admin (semua status) dengan pencarian nama, filter kategori & status,
      * serta urutan `sort` (created_at|name|price|stock) + `direction` (asc|desc).
      * Nilai yang tidak dikenal diabaikan dan kembali ke urutan terbaru.
+     * Filter tambahan dari dashboard: `stock` (out = habis, low = menipis) dan `image=none`.
      */
     public function index(Request $request): AnonymousResourceCollection
     {
@@ -39,10 +45,13 @@ class ProductController extends Controller
         $direction = $request->query('direction') === 'asc' ? 'asc' : 'desc';
 
         $products = Product::query()
-            ->with('category')
+            ->with(self::RELATIONS)
             ->search($request->string('search')->toString())
             ->when($request->integer('category_id'), fn (Builder $query, int $id) => $query->where('category_id', $id))
             ->when($status, fn (Builder $query, ProductStatus $status) => $query->where('status', $status))
+            ->when($request->query('stock') === 'out', fn (Builder $query) => $query->outOfStock())
+            ->when($request->query('stock') === 'low', fn (Builder $query) => $query->lowStock())
+            ->when($request->query('image') === 'none', fn (Builder $query) => $query->withoutImages())
             ->when(
                 $sort,
                 fn (Builder $query, string $column) => $query->orderBy($column, $direction)->orderBy('id', $direction),
@@ -56,44 +65,23 @@ class ProductController extends Controller
 
     public function store(ProductRequest $request): ProductResource
     {
-        $product = new Product($request->safe()->except(['image', 'remove_image']));
+        $product = new Product($request->productAttributes());
+        $this->saveWithImages($request, $product);
 
-        if ($request->hasFile('image')) {
-            $product->image_path = $request->file('image')->store(self::IMAGE_DIRECTORY, 'public');
-        }
-
-        $product->save();
-
-        return new ProductResource($product->load('category'));
+        return new ProductResource($product->load(self::RELATIONS));
     }
 
     public function show(Product $product): ProductResource
     {
-        return new ProductResource($product->load('category'));
+        return new ProductResource($product->load(self::RELATIONS));
     }
 
-    /**
-     * Gambar baru menggantikan yang lama; remove_image=1 menghapus gambar tanpa pengganti.
-     * File lama baru dihapus setelah data tersimpan.
-     */
     public function update(ProductRequest $request, Product $product): ProductResource
     {
-        $product->fill($request->safe()->except(['image', 'remove_image']));
-        $oldImage = $product->image_path;
+        $product->fill($request->productAttributes());
+        $this->saveWithImages($request, $product);
 
-        if ($request->hasFile('image')) {
-            $product->image_path = $request->file('image')->store(self::IMAGE_DIRECTORY, 'public');
-        } elseif ($request->boolean('remove_image')) {
-            $product->image_path = null;
-        }
-
-        $product->save();
-
-        if ($oldImage && $oldImage !== $product->image_path) {
-            Storage::disk('public')->delete($oldImage);
-        }
-
-        return new ProductResource($product->load('category'));
+        return new ProductResource($product->load(self::RELATIONS));
     }
 
     /**
@@ -103,16 +91,16 @@ class ProductController extends Controller
     {
         $product->update(['status' => $request->enum('status', ProductStatus::class)]);
 
-        return new ProductResource($product->load('category'));
+        return new ProductResource($product->load(self::RELATIONS));
     }
 
     public function destroy(Product $product): JsonResponse
     {
-        $product->delete();
+        $paths = $product->images()->pluck('path')->all();
 
-        if ($product->image_path) {
-            Storage::disk('public')->delete($product->image_path);
-        }
+        // Baris gambar ikut terhapus lewat cascade foreign key.
+        $product->delete();
+        Storage::disk('public')->delete($paths);
 
         return response()->json(['message' => 'Produk dihapus.']);
     }
@@ -137,18 +125,68 @@ class ProductController extends Controller
      */
     public function bulkDestroy(BulkProductRequest $request): JsonResponse
     {
-        $products = Product::query()->whereKey($request->productIds())->get(['id', 'image_path']);
+        $products = Product::query()->whereKey($request->productIds())->with('images:id,product_id,path')->get(['id']);
 
         DB::transaction(fn () => Product::query()->whereKey($products->modelKeys())->delete());
 
-        $images = $products->pluck('image_path')->filter()->all();
-        if ($images !== []) {
-            Storage::disk('public')->delete($images);
-        }
+        Storage::disk('public')->delete($products->pluck('images')->flatten()->pluck('path')->all());
 
         return response()->json([
             'message' => "{$products->count()} produk dihapus.",
             'deleted' => $products->count(),
         ]);
+    }
+
+    /**
+     * Simpan produk beserta galerinya dalam satu transaksi. File baru diunggah lebih dulu dan
+     * dihapus lagi bila penyimpanan gagal; file gambar yang dibuang baru dihapus setelah berhasil.
+     */
+    private function saveWithImages(ProductRequest $request, Product $product): void
+    {
+        $uploadedPaths = array_map(
+            fn (UploadedFile $file) => $file->store(self::IMAGE_DIRECTORY, 'public'),
+            $request->uploadedImages(),
+        );
+
+        try {
+            $removedPaths = DB::transaction(function () use ($request, $product, $uploadedPaths): array {
+                $product->save();
+
+                return $this->syncImages($product, $request->finalImageOrder($product->images()->pluck('id')->all()), $uploadedPaths);
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('public')->delete($uploadedPaths);
+
+            throw $exception;
+        }
+
+        Storage::disk('public')->delete($removedPaths);
+    }
+
+    /**
+     * Terapkan susunan akhir galeri: posisi 0 adalah cover.
+     *
+     * @param  list<array{0: 'id'|'new', 1: int}>  $order
+     * @param  list<string>  $uploadedPaths
+     * @return list<string> path file gambar lama yang dibuang
+     */
+    private function syncImages(Product $product, array $order, array $uploadedPaths): array
+    {
+        $existing = $product->images()->get()->keyBy('id');
+        $keptIds = [];
+
+        foreach ($order as $position => [$kind, $reference]) {
+            if ($kind === 'id') {
+                $existing[$reference]->update(['position' => $position]);
+                $keptIds[] = $reference;
+            } else {
+                $product->images()->create(['path' => $uploadedPaths[$reference], 'position' => $position]);
+            }
+        }
+
+        $removed = $existing->except($keptIds);
+        ProductImage::query()->whereKey($removed->modelKeys())->delete();
+
+        return $removed->pluck('path')->values()->all();
     }
 }
