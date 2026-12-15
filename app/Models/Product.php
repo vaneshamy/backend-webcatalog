@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ProductStatus;
+use App\Enums\StockMovementReason;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -22,6 +23,22 @@ class Product extends Model
      * Stok di atas 0 sampai batas ini dianggap menipis (sama dengan LOW_STOCK_THRESHOLD di frontend).
      */
     public const LOW_STOCK_THRESHOLD = 10;
+
+    /**
+     * Stok awal produk baru langsung tercatat sebagai mutasi pertama, sehingga setiap angka
+     * stok punya asal-usul. Dijalankan di dalam transaksi penyimpanan produk (bila ada).
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Product $product): void {
+            $product->stockMovements()->create([
+                'user_id' => auth()->id(),
+                'quantity' => $product->stock,
+                'stock_after' => $product->stock,
+                'reason' => StockMovementReason::InitialStock,
+            ]);
+        });
+    }
 
     /**
      * Produk hanya boleh tampil di katalog (Published) bila punya minimal satu foto.
@@ -46,6 +63,16 @@ class Product extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    /**
+     * Riwayat stok, terbaru lebih dulu.
+     *
+     * @return HasMany<StockMovement, $this>
+     */
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class)->latest('id');
     }
 
     /**

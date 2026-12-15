@@ -75,6 +75,7 @@ Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan
   - **Lupa kata sandi**: link reset (berlaku 60 menit) dikirim ke email; setelah kata sandi diganti, semua sesi lama dicabut.
 - **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), Published tanpa foto, draft lebih dari 7 hari; dan nilai stok katalog (harga × stok produk Published).
 - **Notifikasi stok**: daftar produk Published yang stoknya habis atau menipis untuk ikon lonceng di header admin.
+- **Ubah stok dengan riwayat**: stok diisi saat produk dibuat (tercatat sebagai *Stok awal*), setelah itu hanya berubah lewat mutasi barang masuk/keluar dengan alasan (restock, retur, terjual via WhatsApp, rusak/hilang, koreksi stok opname). Server menghitung stok baru di dalam transaksi dengan kunci baris, menolak stok minus, dan mencatat siapa yang mengubah. Form ubah produk menolak field `stock`.
 - **Kategori (CRUD)**: nama unik, slug otomatis. Kategori yang masih memiliki produk **tidak dapat dihapus** (409), dijaga juga oleh foreign key `restrict` di database.
 - **Produk (CRUD)**: nama, kategori, harga, stok, deskripsi, status, dan galeri gambar opsional (maks. 8 gambar, JPG/PNG/WEBP maks. 2 MB per gambar). Gambar pertama adalah **cover**. Gambar yang dibuang atau produk yang dihapus ikut menghapus file-nya.
 - **Pencarian & filter**: admin berdasarkan nama, kategori, dan status; katalog berdasarkan nama dan kategori.
@@ -109,6 +110,8 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | Method | Endpoint | Keterangan |
 |---|---|---|
 | GET | `/admin/dashboard` | Ringkasan data + KPI (`attention`, `inventory_value`) |
+| GET | `/admin/products/{id}/stock-movements` | Riwayat stok produk, terbaru dulu (10 per halaman) |
+| POST | `/admin/products/{id}/stock-movements` | Catat barang masuk/keluar: `{ direction: in/out, quantity, reason, note }`. `reason` = `restock`/`return` (masuk), `sold`/`damaged` (keluar), `opname` (keduanya). 422 bila stok jadi minus. Respons: mutasi + `product` terbaru |
 | GET | `/admin/stock-alerts` | Produk Published dengan stok habis/menipis (maks. 20, stok tersedikit dulu) + `meta.total`, `meta.out_of_stock`, `meta.threshold` |
 | GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |
@@ -162,7 +165,7 @@ app/
 │   ├── Controllers/Api/
 │   │   ├── AuthController.php              # login, logout, me, lupa & reset kata sandi
 │   │   ├── CatalogController.php           # katalog publik
-│   │   └── Admin/{Dashboard,Category,Product,StockAlert}Controller.php
+│   │   └── Admin/{Dashboard,Category,Product,StockAlert,StockMovement}Controller.php
 │   ├── Requests/                           # validasi + pesan bahasa Indonesia
 │   └── Resources/                          # bentuk JSON (Category, Product, User)
 bootstrap/app.php                           # error API selalu JSON
@@ -179,6 +182,7 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 - **categories**: `id`, `name` (unik), `slug` (unik), `description`, timestamps.
 - **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
 - **product_images**: `id`, `product_id` (FK → products, `cascade on delete`), `path`, `position` (0 = cover), timestamps. Index (`product_id`, `position`).
+- **stock_movements**: `id`, `product_id` (FK → products, `cascade on delete`), `user_id` (FK → users, `null on delete`), `quantity` (bertanda: + masuk, − keluar), `stock_after`, `reason`, `note`, timestamps. Hanya ditambah, tidak pernah diubah/dihapus; `products.stock` adalah saldo terkini yang diperbarui dalam transaksi yang sama.
 - **users** + **personal_access_tokens** (Sanctum) + **password_reset_tokens** bawaan Laravel.
 
 ### Alasan desain singkat
@@ -186,3 +190,10 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 - **Token Bearer, bukan cookie/session SPA**: frontend dan backend berjalan di origin berbeda; token tidak memerlukan konfigurasi CSRF cookie atau stateful domain.
 - **Scope `published` di model Product**: satu sumber aturan "apa yang boleh tampil di katalog", dipakai oleh daftar dan detail katalog.
 - **Upload gambar lewat `POST` + `_method=PUT`**: PHP tidak membaca body `multipart/form-data` pada request `PUT`.
+- **Stok lewat mutasi, bukan ditimpa**: perubahan relatif (stok ± jumlah) di dalam transaksi dengan `lockForUpdate` mencegah dua admin saling menimpa, dan setiap angka stok bisa dilacak asal-usulnya.
+
+### Pengembangan berikutnya
+
+- **Sistem pesanan**: stok dicadangkan saat pesanan dikonfirmasi admin dan dikembalikan lewat mutasi balik bila batal, memakai tabel `stock_movements` yang sama.
+- **Notifikasi Telegram/email** untuk admin saat stok habis.
+- **Ambang stok per produk** sebagai pengganti ambang global 10.

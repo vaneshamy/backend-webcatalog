@@ -43,7 +43,10 @@ class ProductRequest extends FormRequest
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             // Batas atas mengikuti kolom decimal(15,2) dan unsigned int.
             'price' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
-            'stock' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            // Stok hanya diisi saat produk dibuat; setelah itu diubah lewat mutasi stok (Ubah Stok).
+            'stock' => $this->product()
+                ? ['prohibited']
+                : ['required', 'integer', 'min:0', 'max:4294967295'],
             'description' => ['nullable', 'string', 'max:5000'],
             'status' => ['required', Rule::enum(ProductStatus::class)],
             'images' => ['nullable', 'array', 'max:'.self::MAX_IMAGES],
@@ -176,6 +179,7 @@ class ProductRequest extends FormRequest
             'stock.integer' => 'Stok harus berupa bilangan bulat.',
             'stock.min' => 'Stok tidak boleh negatif.',
             'stock.max' => 'Stok terlalu besar.',
+            'stock.prohibited' => 'Stok tidak diubah lewat form. Gunakan tombol Ubah Stok agar perubahannya tercatat.',
             'description.max' => 'Deskripsi maksimal 5000 karakter.',
             'status.required' => 'Status wajib dipilih.',
             'status.enum' => 'Status tidak valid.',

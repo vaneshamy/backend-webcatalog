@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\StockAlertController;
+use App\Http\Controllers\Api\Admin\StockMovementController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
 use App\Http\Controllers\Api\CatalogPdfController;
@@ -43,5 +44,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(functi
     Route::patch('products/bulk-status', [ProductController::class, 'bulkUpdateStatus'])->name('products.bulk-status');
     Route::post('products/bulk-delete', [ProductController::class, 'bulkDestroy'])->name('products.bulk-delete');
     Route::patch('products/{product}/status', [ProductController::class, 'updateStatus'])->name('products.status');
+    Route::get('products/{product}/stock-movements', [StockMovementController::class, 'index'])->name('products.stock-movements.index');
+    Route::post('products/{product}/stock-movements', [StockMovementController::class, 'store'])->name('products.stock-movements.store');
     Route::apiResource('products', ProductController::class);
 });

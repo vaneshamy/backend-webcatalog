@@ -349,7 +349,7 @@ class ProductApiTest extends TestCase
     }
 
     /**
-     * Field wajib produk yang valid; diisi dari produk bila diberikan.
+     * Field wajib produk yang valid; diisi dari produk bila diberikan (mode ubah).
      *
      * @return array<string, mixed>
      */
@@ -359,7 +359,8 @@ class ProductApiTest extends TestCase
             'name' => $product->name ?? 'Produk Uji',
             'category_id' => $product->category_id ?? Category::factory()->create()->id,
             'price' => 5000,
-            'stock' => 3,
+            // Stok hanya dikirim saat membuat produk; saat mengubah, stok lewat mutasi stok.
+            ...($product ? [] : ['stock' => 3]),
             'status' => 'published',
         ];
     }
