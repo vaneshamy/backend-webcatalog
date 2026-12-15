@@ -73,7 +73,7 @@ Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan
 - **Login admin** dengan token Bearer (Laravel Sanctum), dibatasi 5 percobaan per menit.
   - **Ingat perangkat ini**: token berlaku 30 hari; tanpa itu 12 jam.
   - **Lupa kata sandi**: link reset (berlaku 60 menit) dikirim ke email; setelah kata sandi diganti, semua sesi lama dicabut.
-- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), Published tanpa foto, draft lebih dari 7 hari; dan nilai stok katalog (harga × stok produk Published).
+- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), draft lebih dari 7 hari; dan nilai stok katalog (harga × stok produk Published).
 - **Notifikasi stok**: daftar produk Published yang stoknya habis atau menipis untuk ikon lonceng di header admin.
 - **Ubah stok dengan riwayat**: stok diisi saat produk dibuat (tercatat sebagai *Stok awal*), setelah itu hanya berubah lewat mutasi barang masuk/keluar dengan alasan (restock, retur, terjual via WhatsApp, rusak/hilang, koreksi stok opname). Server menghitung stok baru di dalam transaksi dengan kunci baris, menolak stok minus, dan mencatat siapa yang mengubah. Form ubah produk menolak field `stock`.
 - **Kategori (CRUD)**: nama unik, slug otomatis. Kategori yang masih memiliki produk **tidak dapat dihapus** (409), dijaga juga oleh foreign key `restrict` di database.

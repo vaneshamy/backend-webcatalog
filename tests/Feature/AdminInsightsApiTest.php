@@ -42,7 +42,7 @@ class AdminInsightsApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.attention.out_of_stock', 1)
             ->assertJsonPath('data.attention.low_stock', 1)
-            ->assertJsonPath('data.attention.without_image', 1)
+            ->assertJsonMissingPath('data.attention.without_image')
             ->assertJsonPath('data.attention.stale_drafts', 1)
             ->assertJsonPath('data.low_stock_threshold', Product::LOW_STOCK_THRESHOLD)
             ->assertJsonPath('data.inventory_value', 0 * 1000 + 10 * 2000 + 50 * 3000)

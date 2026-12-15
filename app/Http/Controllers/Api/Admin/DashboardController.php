@@ -38,7 +38,6 @@ class DashboardController extends Controller
         $attention = [
             'out_of_stock' => Product::query()->published()->outOfStock()->count(),
             'low_stock' => Product::query()->published()->lowStock()->count(),
-            'without_image' => Product::query()->published()->withoutImages()->count(),
             'stale_drafts' => Product::query()
                 ->where('status', ProductStatus::Draft)
                 ->where('created_at', '<', now()->subDays(self::STALE_DRAFT_DAYS))
