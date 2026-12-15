@@ -46,7 +46,7 @@ return [
         'name' => 'PT Kencana Maju Bersama',
         'since' => 1991,
         'address' => 'Jl. Bubutan No. 127–135, Surabaya',
-        'whatsapp' => '0811-3115-8000',
+        'whatsapp' => '0857-5585-8155',
         'website' => 'kencanaindonesia.co.id',
         'instagram' => '@kencana.bajaringan',
     ],
