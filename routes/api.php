@@ -1,0 +1,36 @@
+<?php
+
+use App\Http\Controllers\Api\Admin\CategoryController;
+use App\Http\Controllers\Api\Admin\DashboardController;
+use App\Http\Controllers\Api\Admin\ProductController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\CatalogController;
+use Illuminate\Support\Facades\Route;
+
+/*
+| Semua route di sini otomatis berawalan /api.
+| Publik: katalog. Admin: wajib token Bearer Sanctum (auth:sanctum).
+*/
+
+Route::prefix('auth')->name('auth.')->group(function () {
+    // Maksimal 5 percobaan login per menit untuk mencegah brute force.
+    Route::post('login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+
+    Route::middleware('auth:sanctum')->group(function () {
+        Route::post('logout', [AuthController::class, 'logout'])->name('logout');
+        Route::get('me', [AuthController::class, 'me'])->name('me');
+    });
+});
+
+Route::prefix('catalog')->name('catalog.')->controller(CatalogController::class)->group(function () {
+    Route::get('products', 'products')->name('products.index');
+    Route::get('products/{slug}', 'product')->name('products.show');
+    Route::get('categories', 'categories')->name('categories.index');
+});
+
+Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(function () {
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
+    Route::apiResource('categories', CategoryController::class);
+    Route::patch('products/{product}/status', [ProductController::class, 'updateStatus'])->name('products.status');
+    Route::apiResource('products', ProductController::class);
+});
