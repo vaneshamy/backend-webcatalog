@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Order;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -26,6 +27,7 @@ class StockMovementResource extends JsonResource
             'reason' => $this->reason,
             'reason_label' => $this->reason->label(),
             'note' => $this->note,
+            'order' => $this->order_id ? ['id' => $this->order_id, 'code' => Order::codeFor($this->order_id)] : null,
             'user' => $this->user ? ['id' => $this->user->id, 'name' => $this->user->name] : null,
             'created_at' => $this->created_at,
         ];

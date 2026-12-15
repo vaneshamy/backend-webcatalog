@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Exceptions\InsufficientStockException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreStockMovementRequest;
 use App\Http\Resources\ProductResource;
@@ -16,8 +17,6 @@ class StockMovementController extends Controller
 {
     private const PER_PAGE = 10;
 
-    private const MAX_STOCK = 4_294_967_295;
-
     /**
      * Riwayat stok satu produk, terbaru lebih dulu.
      */
@@ -29,35 +28,20 @@ class StockMovementController extends Controller
     }
 
     /**
-     * Catat barang masuk/keluar. Baris produk dikunci selama transaksi sehingga perubahan
-     * bersamaan dijalankan bergantian dan tidak saling menimpa; stok tidak boleh minus.
-     * Saldo produk dan baris mutasi tersimpan bersamaan atau tidak sama sekali.
+     * Catat barang masuk/keluar; stok tidak boleh minus (lihat Product::adjustStock).
      */
     public function store(StoreStockMovementRequest $request, Product $product): JsonResponse
     {
-        $movement = DB::transaction(function () use ($request, $product) {
-            $locked = Product::query()->lockForUpdate()->findOrFail($product->id);
-            $stockAfter = $locked->stock + $request->signedQuantity();
-
-            if ($stockAfter < 0) {
-                throw ValidationException::withMessages([
-                    'quantity' => "Stok tidak cukup. Stok saat ini {$locked->stock}.",
-                ]);
-            }
-            if ($stockAfter > self::MAX_STOCK) {
-                throw ValidationException::withMessages(['quantity' => 'Stok hasil perubahan terlalu besar.']);
-            }
-
-            $locked->update(['stock' => $stockAfter]);
-
-            return $locked->stockMovements()->create([
+        try {
+            $movement = DB::transaction(fn () => $product->adjustStock($request->signedQuantity(), $request->reason(), [
                 'user_id' => $request->user()->id,
-                'quantity' => $request->signedQuantity(),
-                'stock_after' => $stockAfter,
-                'reason' => $request->reason(),
                 'note' => $request->validated('note'),
+            ]));
+        } catch (InsufficientStockException $exception) {
+            throw ValidationException::withMessages([
+                'quantity' => "Stok tidak cukup. Stok saat ini {$exception->product->stock}.",
             ]);
-        });
+        }
 
         return (new StockMovementResource($movement->load('user:id,name')))
             ->additional(['product' => new ProductResource($product->fresh(['category', 'images']))])

@@ -61,14 +61,14 @@ class StockMovementApiTest extends TestCase
         $this->assertSame(25, $product->fresh()->stock);
     }
 
-    public function test_stock_can_be_decreased_for_a_whatsapp_sale(): void
+    public function test_stock_can_be_decreased_for_damaged_goods(): void
     {
         $product = Product::factory()->create(['stock' => 30]);
 
         $this->postJson("/api/admin/products/{$product->id}/stock-movements", [
             'direction' => 'out',
             'quantity' => 12,
-            'reason' => 'sold',
+            'reason' => 'damaged',
         ])->assertCreated()->assertJsonPath('data.quantity', -12);
 
         $this->assertSame(18, $product->fresh()->stock);
@@ -81,7 +81,7 @@ class StockMovementApiTest extends TestCase
         $this->postJson("/api/admin/products/{$product->id}/stock-movements", [
             'direction' => 'out',
             'quantity' => 4,
-            'reason' => 'sold',
+            'reason' => 'damaged',
         ])
             ->assertUnprocessable()
             ->assertJsonPath('errors.quantity.0', 'Stok tidak cukup. Stok saat ini 3.');
@@ -97,7 +97,7 @@ class StockMovementApiTest extends TestCase
         $this->postJson("/api/admin/products/{$product->id}/stock-movements", [
             'direction' => 'in',
             'quantity' => 2,
-            'reason' => 'sold',
+            'reason' => 'damaged',
         ])->assertUnprocessable()->assertJsonValidationErrors('reason');
 
         $this->postJson("/api/admin/products/{$product->id}/stock-movements", [
@@ -111,6 +111,13 @@ class StockMovementApiTest extends TestCase
             'quantity' => 0,
             'reason' => 'opname',
         ])->assertUnprocessable()->assertJsonValidationErrors('quantity');
+
+        // Penjualan hanya dicatat lewat pesanan agar stok tidak terpotong dua kali.
+        $this->postJson("/api/admin/products/{$product->id}/stock-movements", [
+            'direction' => 'out',
+            'quantity' => 2,
+            'reason' => 'sold',
+        ])->assertUnprocessable()->assertJsonValidationErrors('reason');
 
         $this->assertSame(10, $product->fresh()->stock);
     }

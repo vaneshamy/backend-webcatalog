@@ -111,7 +111,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 |---|---|---|
 | GET | `/admin/dashboard` | Ringkasan data + KPI (`attention`, `top_selling`) |
 | GET | `/admin/products/{id}/stock-movements` | Riwayat stok produk, terbaru dulu (10 per halaman) |
-| POST | `/admin/products/{id}/stock-movements` | Catat barang masuk/keluar: `{ direction: in/out, quantity, reason, note }`. `reason` = `restock`/`return` (masuk), `sold`/`damaged` (keluar), `opname` (keduanya). 422 bila stok jadi minus. Respons: mutasi + `product` terbaru |
+| POST | `/admin/products/{id}/stock-movements` | Catat barang masuk/keluar: `{ direction: in/out, quantity, reason, note }`. `reason` = `restock`/`return` (masuk), `damaged` (keluar), `opname` (keduanya). Penjualan dicatat lewat pesanan (`sold`), bukan di sini. 422 bila stok jadi minus. Respons: mutasi + `product` terbaru |
 | GET | `/admin/stock-alerts` | Produk Published dengan stok habis/menipis (maks. 20, stok tersedikit dulu) + `meta.total`, `meta.out_of_stock`, `meta.threshold` |
 | GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |
@@ -121,6 +121,9 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | PATCH | `/admin/products/{id}/status` | Ubah status saja |
 | PATCH | `/admin/products/bulk-status` | Ubah status banyak produk: `{ ids: [..], status }` (maks. 100) |
 | POST | `/admin/products/bulk-delete` | Hapus banyak produk beserta gambarnya: `{ ids: [..] }` (maks. 100) |
+| GET, POST | `/admin/orders?search=&status=&page=` | Daftar pesanan WhatsApp (10 per halaman, terbaru dulu; `search` = kode/nama/nomor) / catat pesanan baru: `{ customer_name, customer_phone, note, items: [{ product_id, quantity }] }`. Nama & harga produk disalin saat disimpan |
+| GET, PUT | `/admin/orders/{id}` | Detail / ubah (hanya status `pending`, selain itu 409) |
+| PATCH | `/admin/orders/{id}/status` | `{ status }`: `pending` → `confirmed`/`cancelled`, `confirmed` → `completed`/`cancelled`. `confirmed` memotong stok semua barang (422 bila ada yang kurang, tidak ada yang terpotong); batal setelah dikonfirmasi mengembalikan stok |
 
 **Galeri gambar produk.** Respons produk berisi `images: [{ id, url }]` (indeks 0 = cover) dan `image_url` (URL cover). Saat tambah/ubah:
 

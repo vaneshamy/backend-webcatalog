@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\DashboardController;
+use App\Http\Controllers\Api\Admin\OrderController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\StockAlertController;
 use App\Http\Controllers\Api\Admin\StockMovementController;
@@ -47,4 +48,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(functi
     Route::get('products/{product}/stock-movements', [StockMovementController::class, 'index'])->name('products.stock-movements.index');
     Route::post('products/{product}/stock-movements', [StockMovementController::class, 'store'])->name('products.stock-movements.store');
     Route::apiResource('products', ProductController::class);
+    // Pesanan tidak dihapus; pesanan yang tidak jadi cukup dibatalkan agar riwayatnya tetap ada.
+    Route::patch('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+    Route::apiResource('orders', OrderController::class)->except('destroy');
 });

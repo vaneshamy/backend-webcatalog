@@ -67,7 +67,7 @@ class DashboardController extends Controller
 
     /**
      * Lima produk dengan penjualan terbanyak, dihitung dari mutasi stok
-     * "Terjual via WhatsApp" selama TOP_SELLING_DAYS hari terakhir.
+     * "Terjual via WhatsApp" (dikurangi pesanan yang dibatalkan) selama TOP_SELLING_DAYS hari terakhir.
      *
      * @return list<array{product: ProductResource, sold: int}>
      */
@@ -75,10 +75,12 @@ class DashboardController extends Controller
     {
         $soldByProduct = StockMovement::query()
             ->toBase()
-            ->where('reason', StockMovementReason::SoldViaWhatsapp->value)
+            // Pesanan yang dibatalkan mengembalikan stok, jadi ikut dihitung sebagai pengurang.
+            ->whereIn('reason', [StockMovementReason::SoldViaWhatsapp->value, StockMovementReason::OrderCancelled->value])
             ->where('created_at', '>=', now()->subDays(self::TOP_SELLING_DAYS))
             ->selectRaw('product_id, sum(-quantity) as sold')
             ->groupBy('product_id')
+            ->havingRaw('sum(-quantity) > 0')
             ->orderByDesc('sold')
             ->orderBy('product_id')
             ->limit(5)

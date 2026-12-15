@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementReason;
+use App\Exceptions\InsufficientStockException;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable(['category_id', 'name', 'price', 'stock', 'description', 'status'])]
 class Product extends Model
@@ -23,6 +25,11 @@ class Product extends Model
      * Stok di atas 0 sampai batas ini dianggap menipis (sama dengan LOW_STOCK_THRESHOLD di frontend).
      */
     public const LOW_STOCK_THRESHOLD = 10;
+
+    /**
+     * Batas kolom stok (unsigned int).
+     */
+    public const MAX_STOCK = 4_294_967_295;
 
     /**
      * Stok awal produk baru langsung tercatat sebagai mutasi pertama, sehingga setiap angka
@@ -73,6 +80,40 @@ class Product extends Model
     public function stockMovements(): HasMany
     {
         return $this->hasMany(StockMovement::class)->latest('id');
+    }
+
+    /**
+     * Ubah stok dan catat mutasinya. Wajib dipanggil di dalam DB::transaction: baris produk
+     * dikunci sehingga perubahan bersamaan dijalankan bergantian dan tidak saling menimpa.
+     * Saldo produk dan baris mutasi tersimpan bersamaan atau tidak sama sekali.
+     *
+     * @param  int  $quantity  Bertanda: positif = masuk, negatif = keluar.
+     * @param  array{user_id?: int|null, order_id?: int|null, note?: string|null}  $attributes
+     *
+     * @throws InsufficientStockException bila stok akan menjadi minus.
+     */
+    public function adjustStock(int $quantity, StockMovementReason $reason, array $attributes = []): StockMovement
+    {
+        $locked = static::query()->lockForUpdate()->findOrFail($this->id);
+        $stockAfter = $locked->stock + $quantity;
+
+        if ($stockAfter < 0) {
+            throw new InsufficientStockException($locked, -$quantity);
+        }
+        if ($stockAfter > self::MAX_STOCK) {
+            throw ValidationException::withMessages(['quantity' => 'Stok hasil perubahan terlalu besar.']);
+        }
+
+        $locked->update(['stock' => $stockAfter]);
+        $this->stock = $stockAfter;
+        $this->syncOriginalAttribute('stock');
+
+        return $locked->stockMovements()->create([
+            ...$attributes,
+            'quantity' => $quantity,
+            'stock_after' => $stockAfter,
+            'reason' => $reason,
+        ]);
     }
 
     /**
