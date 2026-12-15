@@ -55,6 +55,13 @@ return [
     'url' => env('APP_URL', 'http://localhost'),
 
     /*
+    | Alamat frontend (SPA Vue). Origin pertama dari FRONTEND_URL dipakai untuk
+    | link di email, mis. link reset kata sandi.
+    */
+
+    'frontend_url' => trim(explode(',', env('FRONTEND_URL', 'http://localhost:5173'))[0]),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------

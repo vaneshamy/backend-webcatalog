@@ -3,7 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
+use Laravel\Sanctum\PersonalAccessToken;
 use Tests\TestCase;
 
 class AuthApiTest extends TestCase
@@ -62,5 +67,70 @@ class AuthApiTest extends TestCase
         $this->withToken($token)->postJson('/api/auth/logout')->assertOk();
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_remember_device_issues_long_lived_token(): void
+    {
+        User::factory()->create(['email' => 'admin@kencana.test', 'password' => 'password123']);
+        $credentials = ['email' => 'admin@kencana.test', 'password' => 'password123'];
+
+        $this->postJson('/api/auth/login', $credentials)->assertOk();
+        $this->postJson('/api/auth/login', [...$credentials, 'remember' => true])->assertOk();
+
+        [$session, $remembered] = PersonalAccessToken::query()->orderBy('id')->get()->all();
+        $this->assertTrue($session->expires_at->lessThanOrEqualTo(now()->addHours(12)));
+        $this->assertTrue($remembered->expires_at->greaterThan(now()->addDays(29)));
+    }
+
+    public function test_forgot_password_sends_reset_link_without_revealing_unknown_email(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create(['email' => 'admin@kencana.test']);
+
+        $known = $this->postJson('/api/auth/forgot-password', ['email' => 'admin@kencana.test'])->assertOk();
+        $unknown = $this->postJson('/api/auth/forgot-password', ['email' => 'lain@kencana.test'])->assertOk();
+
+        $this->assertSame($known->json('message'), $unknown->json('message'));
+        Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $notification) use ($user): bool {
+            $url = $notification->toMail($user)->actionUrl;
+
+            return str_starts_with($url, config('app.frontend_url').'/reset-password?token=');
+        });
+    }
+
+    public function test_password_can_be_reset_and_old_tokens_are_revoked(): void
+    {
+        $user = User::factory()->create(['email' => 'admin@kencana.test']);
+        $user->createToken('lama');
+        $token = Password::createToken($user);
+
+        $this->postJson('/api/auth/reset-password', [
+            'token' => $token,
+            'email' => 'admin@kencana.test',
+            'password' => 'katasandibaru',
+            'password_confirmation' => 'katasandibaru',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('katasandibaru', $user->fresh()->password));
+        $this->assertDatabaseCount('personal_access_tokens', 0);
+    }
+
+    public function test_invalid_reset_token_is_rejected(): void
+    {
+        User::factory()->create(['email' => 'admin@kencana.test']);
+
+        $this->postJson('/api/auth/reset-password', [
+            'token' => 'token-palsu',
+            'email' => 'admin@kencana.test',
+            'password' => 'katasandibaru',
+            'password_confirmation' => 'katasandibaru',
+        ])->assertUnprocessable()->assertJsonValidationErrors('token');
+
+        $this->postJson('/api/auth/reset-password', [
+            'token' => 'token-palsu',
+            'email' => 'admin@kencana.test',
+            'password' => 'pendek',
+            'password_confirmation' => 'beda',
+        ])->assertUnprocessable()->assertJsonPath('errors.password.0', 'Kata sandi minimal 8 karakter.');
     }
 }
