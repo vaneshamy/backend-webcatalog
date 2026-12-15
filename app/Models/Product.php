@@ -24,6 +24,11 @@ class Product extends Model
     public const LOW_STOCK_THRESHOLD = 10;
 
     /**
+     * Produk hanya boleh tampil di katalog (Published) bila punya minimal satu foto.
+     */
+    public const PUBLISH_REQUIRES_IMAGE_MESSAGE = 'Produk wajib punya minimal 1 foto sebelum dipublikasikan ke katalog.';
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

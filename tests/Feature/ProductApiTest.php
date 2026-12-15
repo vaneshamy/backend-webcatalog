@@ -109,6 +109,7 @@ class ProductApiTest extends TestCase
         $this->post("/api/admin/products/{$product->id}", [
             '_method' => 'PUT',
             ...$this->validInput($product),
+            'status' => 'draft',
             'image_order' => '',
         ], ['Accept' => 'application/json'])
             ->assertOk()
@@ -170,6 +171,7 @@ class ProductApiTest extends TestCase
     public function test_status_can_be_changed_and_is_reflected_in_catalog(): void
     {
         $product = Product::factory()->create();
+        $this->storeImage($product);
 
         $this->getJson('/api/catalog/products')->assertJsonCount(0, 'data');
 
@@ -221,6 +223,7 @@ class ProductApiTest extends TestCase
     public function test_status_of_many_products_can_be_changed_at_once(): void
     {
         $selected = Product::factory()->count(2)->create();
+        $selected->each(fn (Product $product) => $this->storeImage($product));
         $untouched = Product::factory()->create();
 
         $this->patchJson('/api/admin/products/bulk-status', [
@@ -232,6 +235,53 @@ class ProductApiTest extends TestCase
 
         $this->assertSame(2, Product::query()->published()->count());
         $this->assertSame(ProductStatus::Draft, $untouched->fresh()->status);
+    }
+
+    public function test_product_without_images_cannot_be_published(): void
+    {
+        $this->post('/api/admin/products', $this->validInput(), ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.images.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
+
+        $product = Product::factory()->published()->create();
+        $this->storeImage($product);
+
+        $this->put("/api/admin/products/{$product->id}", [...$this->validInput($product), 'image_order' => []], ['Accept' => 'application/json'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.images.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
+
+        $this->assertSame(1, $product->images()->count());
+        $this->assertSame(1, Product::query()->count());
+    }
+
+    public function test_product_without_images_cannot_be_published_from_the_table(): void
+    {
+        $product = Product::factory()->create();
+
+        $this->patchJson("/api/admin/products/{$product->id}/status", ['status' => 'published'])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
+
+        $this->assertSame(ProductStatus::Draft, $product->fresh()->status);
+    }
+
+    public function test_bulk_publish_is_rejected_when_a_selected_product_has_no_images(): void
+    {
+        $withImage = Product::factory()->create();
+        $this->storeImage($withImage);
+        $withoutImage = Product::factory()->create(['name' => 'Reng 30']);
+
+        $this->patchJson('/api/admin/products/bulk-status', [
+            'ids' => [$withImage->id, $withoutImage->id],
+            'status' => 'published',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.ids.0', '1 produk belum punya foto sehingga tidak bisa dipublikasikan: Reng 30.');
+
+        $this->assertSame(0, Product::query()->published()->count());
+
+        $this->patchJson('/api/admin/products/bulk-status', ['ids' => [$withoutImage->id], 'status' => 'archived'])
+            ->assertOk();
     }
 
     public function test_bulk_actions_validate_selection_and_status(): void
