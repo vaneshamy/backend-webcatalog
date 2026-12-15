@@ -28,6 +28,9 @@ return [
     /** Batas waktu mencetak satu katalog, dalam detik. */
     'timeout' => (int) env('KATALOG_CHROMIUM_TIMEOUT', 90),
 
+    /** Zona waktu tanggal yang dicetak di dokumen (nota pesanan); aplikasi menyimpan waktu dalam UTC. */
+    'timezone' => env('KATALOG_TIMEZONE', 'Asia/Jakarta'),
+
     /** Jumlah produk per halaman produk (2 kolom × 3 baris). */
     'per_page' => 6,
 

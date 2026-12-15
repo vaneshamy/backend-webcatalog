@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\Admin\CategoryController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\OrderController;
+use App\Http\Controllers\Api\Admin\OrderInvoiceController;
 use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\StockAlertController;
 use App\Http\Controllers\Api\Admin\StockMovementController;
@@ -52,5 +53,6 @@ Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(functi
     Route::apiResource('products', ProductController::class);
     // Pesanan tidak dihapus; pesanan yang tidak jadi cukup dibatalkan agar riwayatnya tetap ada.
     Route::patch('orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
+    Route::get('orders/{order}/invoice', OrderInvoiceController::class)->middleware('throttle:20,1')->name('orders.invoice');
     Route::apiResource('orders', OrderController::class)->except('destroy');
 });

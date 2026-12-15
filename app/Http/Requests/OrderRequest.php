@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\OrderFulfillment;
 use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Buat/ubah pesanan. Nama & harga produk tidak dikirim dari form; server menyalinnya
@@ -15,6 +17,8 @@ class OrderRequest extends FormRequest
     public const MAX_ITEMS = 50;
 
     public const MAX_QUANTITY = 1_000_000;
+
+    public const MAX_SHIPPING_COST = 100_000_000;
 
     /**
      * Akses sudah dijaga middleware auth:sanctum di route admin.
@@ -33,6 +37,9 @@ class OrderRequest extends FormRequest
             'customer_name' => ['required', 'string', 'max:100'],
             'customer_phone' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9][0-9\s\-().]{5,}$/'],
             'note' => ['nullable', 'string', 'max:500'],
+            'fulfillment' => ['required', Rule::enum(OrderFulfillment::class)],
+            'shipping_cost' => ['exclude_unless:fulfillment,delivery', 'required', 'numeric', 'min:0', 'max:'.self::MAX_SHIPPING_COST],
+            'shipping_address' => ['exclude_unless:fulfillment,delivery', 'nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1', 'max:'.self::MAX_ITEMS],
             'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.self::MAX_QUANTITY],
@@ -40,16 +47,22 @@ class OrderRequest extends FormRequest
     }
 
     /**
-     * Data pesanan tanpa baris barang.
+     * Data pesanan tanpa baris barang. Ambil sendiri selalu tanpa ongkir dan alamat.
      *
-     * @return array{customer_name: string, customer_phone: string, note: string|null}
+     * @return array{customer_name: string, customer_phone: string, note: string|null, fulfillment: OrderFulfillment, shipping_cost: float|int|string, shipping_address: string|null}
      */
     public function orderAttributes(): array
     {
+        $fulfillment = $this->enum('fulfillment', OrderFulfillment::class);
+        $isDelivery = $fulfillment === OrderFulfillment::Delivery;
+
         return [
             'customer_name' => $this->validated('customer_name'),
             'customer_phone' => $this->validated('customer_phone'),
             'note' => $this->validated('note'),
+            'fulfillment' => $fulfillment,
+            'shipping_cost' => $isDelivery ? $this->validated('shipping_cost') : 0,
+            'shipping_address' => $isDelivery ? $this->validated('shipping_address') : null,
         ];
     }
 
@@ -83,6 +96,13 @@ class OrderRequest extends FormRequest
             'customer_phone.max' => 'Nomor WhatsApp maksimal 30 karakter.',
             'customer_phone.regex' => 'Nomor WhatsApp tidak valid.',
             'note.max' => 'Catatan maksimal 500 karakter.',
+            'fulfillment.required' => 'Pilih cara pengiriman.',
+            'fulfillment.enum' => 'Cara pengiriman tidak valid.',
+            'shipping_cost.required' => 'Ongkos kirim wajib diisi (isi 0 bila gratis).',
+            'shipping_cost.numeric' => 'Ongkos kirim harus berupa angka.',
+            'shipping_cost.min' => 'Ongkos kirim tidak boleh minus.',
+            'shipping_cost.max' => 'Ongkos kirim terlalu besar.',
+            'shipping_address.max' => 'Alamat maksimal 500 karakter.',
             'items.required' => 'Tambahkan minimal 1 produk.',
             'items.min' => 'Tambahkan minimal 1 produk.',
             'items.max' => 'Maksimal '.self::MAX_ITEMS.' produk per pesanan.',

@@ -8,8 +8,11 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\Chromium;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Mockery\MockInterface;
+use RuntimeException;
 use Tests\TestCase;
 
 class OrderApiTest extends TestCase
@@ -42,6 +45,9 @@ class OrderApiTest extends TestCase
             'customer_name' => 'Budi',
             'customer_phone' => '0812-3456-7890',
             'note' => 'Kirim Senin',
+            'fulfillment' => 'delivery',
+            'shipping_cost' => 150000,
+            'shipping_address' => 'Jl. Kenjeran 10, Surabaya',
             'items' => [
                 ['product_id' => $kanal->id, 'quantity' => 10],
                 ['product_id' => $reng->id, 'quantity' => 4],
@@ -53,7 +59,10 @@ class OrderApiTest extends TestCase
             ->assertJsonPath('data.status', 'pending')
             ->assertJsonPath('data.status_label', 'Baru')
             ->assertJsonPath('data.next_statuses', ['confirmed', 'cancelled'])
-            ->assertJsonPath('data.total', 1160000)
+            ->assertJsonPath('data.items_total', 1160000)
+            ->assertJsonPath('data.shipping_cost', 150000)
+            ->assertJsonPath('data.fulfillment_label', 'Diantar')
+            ->assertJsonPath('data.total', 1310000)
             ->assertJsonPath('data.items.0.product_name', 'Kanal C 75')
             ->assertJsonPath('data.items.0.subtotal', 980000)
             ->assertJsonPath('data.user.name', 'Admin Toko');
@@ -72,11 +81,12 @@ class OrderApiTest extends TestCase
 
         $this->postJson('/api/admin/orders', ['items' => []])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['customer_name', 'customer_phone', 'items']);
+            ->assertJsonValidationErrors(['customer_name', 'customer_phone', 'fulfillment', 'items']);
 
         $this->postJson('/api/admin/orders', [
             'customer_name' => 'Budi',
             'customer_phone' => 'bukan nomor',
+            'fulfillment' => 'delivery',
             'items' => [
                 ['product_id' => $product->id, 'quantity' => 1],
                 ['product_id' => $product->id, 'quantity' => 0],
@@ -84,9 +94,64 @@ class OrderApiTest extends TestCase
             ],
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['customer_phone', 'items.0.product_id', 'items.1.quantity', 'items.2.product_id']);
+            ->assertJsonValidationErrors(['customer_phone', 'shipping_cost', 'items.0.product_id', 'items.1.quantity', 'items.2.product_id']);
 
         $this->assertSame(0, Order::count());
+    }
+
+    public function test_pickup_orders_have_no_shipping_cost_or_address(): void
+    {
+        $product = Product::factory()->create(['price' => 20000]);
+
+        $this->postJson('/api/admin/orders', [
+            'customer_name' => 'Budi',
+            'customer_phone' => '081234567890',
+            'fulfillment' => 'pickup',
+            'shipping_cost' => 99000,
+            'shipping_address' => 'Diabaikan',
+            'items' => [['product_id' => $product->id, 'quantity' => 2]],
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.fulfillment', 'pickup')
+            ->assertJsonPath('data.fulfillment_label', 'Ambil sendiri')
+            ->assertJsonPath('data.shipping_cost', 0)
+            ->assertJsonPath('data.shipping_address', null)
+            ->assertJsonPath('data.total', 40000);
+    }
+
+    public function test_invoice_pdf_shows_items_shipping_and_total(): void
+    {
+        $order = $this->orderWith(['name' => 'Kanal C 75', 'price' => 98000, 'stock' => 30], 10);
+        // 02.18 WIB tanggal 16 = 19.18 UTC tanggal 15; nota memakai tanggal lokal.
+        $order->update(['shipping_cost' => 150000, 'shipping_address' => 'Jl. Kenjeran 10', 'created_at' => '2026-12-15 19:18:00']);
+        $printed = null;
+
+        $this->mock(Chromium::class, function (MockInterface $mock) use (&$printed): void {
+            $mock->shouldReceive('pdfFromHtml')->once()->andReturnUsing(function (string $html) use (&$printed) {
+                $printed = $html;
+
+                return '%PDF-1 nota';
+            });
+        });
+
+        $this->get("/api/admin/orders/{$order->id}/invoice")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload("nota-{$order->code}.pdf");
+
+        foreach ([$order->code, $order->customer_name, '16 Desember 2026', 'Kanal C 75', 'Rp 980.000', 'Rp 150.000', 'Rp 1.130.000', 'Jl. Kenjeran 10'] as $text) {
+            $this->assertStringContainsString($text, $printed);
+        }
+    }
+
+    public function test_invoice_returns_503_when_pdf_cannot_be_printed(): void
+    {
+        $order = $this->orderWith(['stock' => 30], 1);
+        $this->mock(Chromium::class, fn (MockInterface $mock) => $mock->shouldReceive('pdfFromHtml')->andThrow(new RuntimeException('no chrome')));
+
+        $this->getJson("/api/admin/orders/{$order->id}/invoice")
+            ->assertStatus(503)
+            ->assertJsonPath('message', 'Nota PDF belum bisa dibuat. Silakan coba lagi nanti.');
     }
 
     public function test_confirming_deducts_stock_and_links_movements_to_the_order(): void
@@ -181,6 +246,7 @@ class OrderApiTest extends TestCase
         $payload = [
             'customer_name' => 'Siti',
             'customer_phone' => '+62 812 0000 1111',
+            'fulfillment' => 'pickup',
             'items' => [['product_id' => $other->id, 'quantity' => 3]],
         ];
 

@@ -122,8 +122,9 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | PATCH | `/admin/products/{id}/status` | Ubah status saja |
 | PATCH | `/admin/products/bulk-status` | Ubah status banyak produk: `{ ids: [..], status }` (maks. 100) |
 | POST | `/admin/products/bulk-delete` | Hapus banyak produk beserta gambarnya: `{ ids: [..] }` (maks. 100) |
-| GET, POST | `/admin/orders?search=&status=&page=` | Daftar pesanan WhatsApp (10 per halaman, terbaru dulu; `search` = kode/nama/nomor) / catat pesanan baru: `{ customer_name, customer_phone, note, items: [{ product_id, quantity }] }`. Nama & harga produk disalin saat disimpan |
+| GET, POST | `/admin/orders?search=&status=&page=` | Daftar pesanan WhatsApp (10 per halaman, terbaru dulu; `search` = kode/nama/nomor) / catat pesanan baru: `{ customer_name, customer_phone, note, items: [{ product_id, quantity }], fulfillment: delivery/pickup, shipping_cost, shipping_address }`. Nama & harga produk disalin saat disimpan; `pickup` selalu tanpa ongkir. `total` = barang + ongkir |
 | GET, PUT | `/admin/orders/{id}` | Detail / ubah (hanya status `pending`, selain itu 409) |
+| GET | `/admin/orders/{id}/invoice` | Unduh nota pesanan (PDF A4) untuk dikirim ke pembeli; 503 bila Chrome/Chromium tidak tersedia. Tanggal memakai `KATALOG_TIMEZONE` (bawaan `Asia/Jakarta`) |
 | PATCH | `/admin/orders/{id}/status` | `{ status }`: `pending` → `confirmed`/`cancelled`, `confirmed` → `completed`/`cancelled`. `confirmed` memotong stok semua barang (422 bila ada yang kurang, tidak ada yang terpotong); batal setelah dikonfirmasi mengembalikan stok |
 
 **Galeri gambar produk.** Respons produk berisi `images: [{ id, url }]` (indeks 0 = cover) dan `image_url` (URL cover). Saat tambah/ubah:

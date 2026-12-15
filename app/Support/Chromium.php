@@ -51,13 +51,13 @@ class Chromium
     {
         $binary = $this->binary() ?? throw new RuntimeException('Chrome/Chromium tidak ditemukan di server.');
 
-        $workDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'katalog_'.bin2hex(random_bytes(6));
+        $workDir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'pdf_'.bin2hex(random_bytes(6));
         if (! mkdir($workDir) && ! is_dir($workDir)) {
-            throw new RuntimeException('Gagal membuat folder sementara untuk katalog.');
+            throw new RuntimeException('Gagal membuat folder sementara untuk PDF.');
         }
 
-        $htmlPath = $workDir.DIRECTORY_SEPARATOR.'katalog.html';
-        $pdfPath = $workDir.DIRECTORY_SEPARATOR.'katalog.pdf';
+        $htmlPath = $workDir.DIRECTORY_SEPARATOR.'document.html';
+        $pdfPath = $workDir.DIRECTORY_SEPARATOR.'document.pdf';
         file_put_contents($htmlPath, $html);
 
         $process = new Process([
@@ -82,11 +82,11 @@ class Chromium
             try {
                 $process->run();
             } catch (ProcessTimedOutException) {
-                throw new RuntimeException('Chrome kehabisan waktu saat mencetak katalog.');
+                throw new RuntimeException('Chrome kehabisan waktu saat mencetak PDF.');
             }
 
             if (! is_file($pdfPath) || filesize($pdfPath) === 0) {
-                throw new RuntimeException('Chrome gagal mencetak katalog: '.trim($process->getErrorOutput()));
+                throw new RuntimeException('Chrome gagal mencetak PDF: '.trim($process->getErrorOutput()));
             }
 
             return (string) file_get_contents($pdfPath);

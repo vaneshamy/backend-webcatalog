@@ -30,6 +30,11 @@ class OrderResource extends JsonResource
             'status' => $this->status,
             'status_label' => $this->status->label(),
             'next_statuses' => array_map(fn (OrderStatus $status) => $status->value, $this->status->nextStatuses()),
+            'fulfillment' => $this->fulfillment,
+            'fulfillment_label' => $this->fulfillment->label(),
+            'shipping_cost' => (float) $this->shipping_cost,
+            'shipping_address' => $this->shipping_address,
+            'items_total' => $this->itemsTotal(),
             'total' => $this->total(),
             'items' => $this->items->map(fn (OrderItem $item) => [
                 'id' => $item->id,

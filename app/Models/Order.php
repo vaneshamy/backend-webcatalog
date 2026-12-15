@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\OrderFulfillment;
 use App\Enums\OrderStatus;
 use App\Enums\StockMovementReason;
 use App\Exceptions\InsufficientStockException;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
  * Pesanan WhatsApp yang dicatat admin. Stok dipotong saat dikonfirmasi dan dikembalikan
  * bila pesanan terkonfirmasi dibatalkan; setiap perubahan tercatat sebagai mutasi stok.
  */
-#[Fillable(['user_id', 'customer_name', 'customer_phone', 'note', 'status'])]
+#[Fillable(['user_id', 'customer_name', 'customer_phone', 'note', 'fulfillment', 'shipping_cost', 'shipping_address', 'status'])]
 class Order extends Model
 {
     /** @use HasFactory<OrderFactory> */
@@ -36,6 +37,8 @@ class Order extends Model
     {
         return [
             'status' => OrderStatus::class,
+            'fulfillment' => OrderFulfillment::class,
+            'shipping_cost' => 'decimal:2',
         ];
     }
 
@@ -56,11 +59,19 @@ class Order extends Model
     }
 
     /**
-     * Total pesanan dari baris-barisnya (relasi `items` harus sudah dimuat).
+     * Jumlah harga barang (relasi `items` harus sudah dimuat).
+     */
+    public function itemsTotal(): float
+    {
+        return (float) $this->items->sum(fn (OrderItem $item) => $item->subtotal());
+    }
+
+    /**
+     * Total tagihan: barang + ongkos kirim.
      */
     public function total(): float
     {
-        return (float) $this->items->sum(fn (OrderItem $item) => $item->subtotal());
+        return $this->itemsTotal() + (float) $this->shipping_cost;
     }
 
     /**
