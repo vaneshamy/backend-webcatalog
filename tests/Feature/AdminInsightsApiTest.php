@@ -46,8 +46,7 @@ class AdminInsightsApiTest extends TestCase
             ->assertJsonPath('data.attention.stale_drafts', 1)
             ->assertJsonPath('data.low_stock_threshold', Product::LOW_STOCK_THRESHOLD)
             ->assertJsonPath('data.inventory_value', 0 * 1000 + 10 * 2000 + 50 * 3000)
-            ->assertJsonCount(1, 'data.empty_categories')
-            ->assertJsonPath('data.empty_categories.0.name', 'Plafon');
+            ->assertJsonMissingPath('data.empty_categories');
     }
 
     public function test_stock_alerts_list_published_products_running_out(): void

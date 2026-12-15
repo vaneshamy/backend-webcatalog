@@ -73,7 +73,7 @@ Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan
 - **Login admin** dengan token Bearer (Laravel Sanctum), dibatasi 5 percobaan per menit.
   - **Ingat perangkat ini**: token berlaku 30 hari; tanpa itu 12 jam.
   - **Lupa kata sandi**: link reset (berlaku 60 menit) dikirim ke email; setelah kata sandi diganti, semua sesi lama dicabut.
-- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), Published tanpa foto, draft lebih dari 7 hari; nilai stok katalog (harga × stok produk Published); dan kategori tanpa produk Published.
+- **Dashboard**: total produk, jumlah per status, total kategori, 5 produk terbaru, serta KPI "perlu tindakan": produk Published dengan stok habis / menipis (≤ 10), Published tanpa foto, draft lebih dari 7 hari; dan nilai stok katalog (harga × stok produk Published).
 - **Notifikasi stok**: daftar produk Published yang stoknya habis atau menipis untuk ikon lonceng di header admin.
 - **Kategori (CRUD)**: nama unik, slug otomatis. Kategori yang masih memiliki produk **tidak dapat dihapus** (409), dijaga juga oleh foreign key `restrict` di database.
 - **Produk (CRUD)**: nama, kategori, harga, stok, deskripsi, status, dan galeri gambar opsional (maks. 8 gambar, JPG/PNG/WEBP maks. 2 MB per gambar). Gambar pertama adalah **cover**. Gambar yang dibuang atau produk yang dihapus ikut menghapus file-nya.
@@ -107,7 +107,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 
 | Method | Endpoint | Keterangan |
 |---|---|---|
-| GET | `/admin/dashboard` | Ringkasan data + KPI (`attention`, `inventory_value`, `empty_categories`) |
+| GET | `/admin/dashboard` | Ringkasan data + KPI (`attention`, `inventory_value`) |
 | GET | `/admin/stock-alerts` | Produk Published dengan stok habis/menipis (maks. 20, stok tersedikit dulu) + `meta.total`, `meta.out_of_stock`, `meta.threshold` |
 | GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |

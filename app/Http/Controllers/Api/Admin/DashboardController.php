@@ -7,7 +7,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -20,7 +19,7 @@ class DashboardController extends Controller
 
     /**
      * Ringkasan: total produk, jumlah per status, total kategori, 5 produk terbaru,
-     * hal yang perlu ditindaklanjuti admin, nilai stok, dan kategori tanpa produk Published.
+     * hal yang perlu ditindaklanjuti admin, dan nilai stok.
      */
     public function __invoke(): JsonResponse
     {
@@ -46,11 +45,6 @@ class DashboardController extends Controller
                 ->count(),
         ];
 
-        $emptyCategories = Category::query()
-            ->whereDoesntHave('products', fn (Builder $query) => $query->published())
-            ->orderBy('name')
-            ->get(['id', 'name', 'slug']);
-
         return response()->json([
             'data' => [
                 'total_products' => $statusCounts->sum(),
@@ -62,7 +56,6 @@ class DashboardController extends Controller
                 'stale_draft_days' => self::STALE_DRAFT_DAYS,
                 // Nilai stok yang tampil di katalog: jumlah harga × stok produk Published.
                 'inventory_value' => (float) Product::query()->published()->sum(DB::raw('price * stock')),
-                'empty_categories' => $emptyCategories,
             ],
         ]);
     }
