@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Admin\ProductController;
 use App\Http\Controllers\Api\Admin\StockAlertController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CatalogController;
+use App\Http\Controllers\Api\CatalogPdfController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,6 +31,9 @@ Route::prefix('catalog')->name('catalog.')->controller(CatalogController::class)
     Route::get('products/{slug}', 'product')->name('products.show');
     Route::get('categories', 'categories')->name('categories.index');
 });
+
+// Katalog PDF (buku A4). Dibatasi karena pencetakan pertama setelah data berubah cukup berat.
+Route::get('catalog/pdf', CatalogPdfController::class)->middleware('throttle:10,1')->name('catalog.pdf');
 
 Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');

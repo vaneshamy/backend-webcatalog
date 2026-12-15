@@ -92,6 +92,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | GET | `/catalog/products?search=&category=&page=` | Produk published (12 per halaman); `category` = slug kategori |
 | GET | `/catalog/products/{slug}` | Detail produk; 404 bila tidak ada atau belum published |
 | GET | `/catalog/categories` | Kategori + jumlah produk published |
+| GET | `/catalog/pdf` | Unduh katalog PDF berbentuk buku A4 (produk published per kategori). Dicetak Chrome/Chromium headless dan disimpan sampai data berubah; 503 bila browser tidak tersedia. Atur `KATALOG_CHROMIUM_BINARY` bila Chrome tidak terdeteksi otomatis |
 
 ### Auth
 
