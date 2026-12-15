@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ProductStatus;
+use App\Enums\StockMovementReason;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 
 class DashboardController extends Controller
 {
@@ -18,8 +19,13 @@ class DashboardController extends Controller
     private const STALE_DRAFT_DAYS = 7;
 
     /**
+     * Rentang hari penjualan yang dihitung untuk produk terlaris.
+     */
+    private const TOP_SELLING_DAYS = 30;
+
+    /**
      * Ringkasan: total produk, jumlah per status, total kategori, 5 produk terbaru,
-     * hal yang perlu ditindaklanjuti admin, dan nilai stok.
+     * hal yang perlu ditindaklanjuti admin, dan 5 produk terlaris.
      */
     public function __invoke(): JsonResponse
     {
@@ -53,9 +59,42 @@ class DashboardController extends Controller
                 'attention' => $attention,
                 'low_stock_threshold' => Product::LOW_STOCK_THRESHOLD,
                 'stale_draft_days' => self::STALE_DRAFT_DAYS,
-                // Nilai stok yang tampil di katalog: jumlah harga × stok produk Published.
-                'inventory_value' => (float) Product::query()->published()->sum(DB::raw('price * stock')),
+                'top_selling' => $this->topSelling(),
+                'top_selling_days' => self::TOP_SELLING_DAYS,
             ],
         ]);
+    }
+
+    /**
+     * Lima produk dengan penjualan terbanyak, dihitung dari mutasi stok
+     * "Terjual via WhatsApp" selama TOP_SELLING_DAYS hari terakhir.
+     *
+     * @return list<array{product: ProductResource, sold: int}>
+     */
+    private function topSelling(): array
+    {
+        $soldByProduct = StockMovement::query()
+            ->toBase()
+            ->where('reason', StockMovementReason::SoldViaWhatsapp->value)
+            ->where('created_at', '>=', now()->subDays(self::TOP_SELLING_DAYS))
+            ->selectRaw('product_id, sum(-quantity) as sold')
+            ->groupBy('product_id')
+            ->orderByDesc('sold')
+            ->orderBy('product_id')
+            ->limit(5)
+            ->pluck('sold', 'product_id');
+
+        $products = Product::query()
+            ->with(['category', 'images'])
+            ->findMany($soldByProduct->keys())
+            ->keyBy('id');
+
+        return $soldByProduct
+            ->map(fn (int|string $sold, int $productId) => [
+                'product' => ProductResource::make($products[$productId]),
+                'sold' => (int) $sold,
+            ])
+            ->values()
+            ->all();
     }
 }

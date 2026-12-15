@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\StockMovementReason;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\User;
@@ -33,7 +34,7 @@ class AdminInsightsApiTest extends TestCase
         $healthy = Product::factory()->published()->for($category)->create(['stock' => 50, 'price' => 3000]);
         $healthy->images()->create(['path' => 'products/a.jpg', 'position' => 0]);
         $outOfStock->images()->create(['path' => 'products/b.jpg', 'position' => 0]);
-        // Draft dan archived tidak tampil di katalog → tidak dihitung pada stok, foto, maupun nilai stok.
+        // Draft dan archived tidak tampil di katalog → tidak dihitung pada stok habis/menipis.
         Product::factory()->for($empty)->create(['stock' => 0, 'created_at' => now()->subDays(8)]);
         Product::factory()->archived()->for($empty)->create(['stock' => 0]);
         Product::factory()->for($category)->create(['stock' => 5]);
@@ -45,8 +46,53 @@ class AdminInsightsApiTest extends TestCase
             ->assertJsonMissingPath('data.attention.without_image')
             ->assertJsonPath('data.attention.stale_drafts', 1)
             ->assertJsonPath('data.low_stock_threshold', Product::LOW_STOCK_THRESHOLD)
-            ->assertJsonPath('data.inventory_value', 0 * 1000 + 10 * 2000 + 50 * 3000)
+            ->assertJsonMissingPath('data.inventory_value')
             ->assertJsonMissingPath('data.empty_categories');
+    }
+
+    public function test_dashboard_ranks_top_five_products_sold_in_the_last_30_days(): void
+    {
+        $category = Category::factory()->create(['name' => 'Rangka Atap']);
+        $products = Product::factory()->published()->for($category)->count(7)->create(['stock' => 100]);
+
+        $sell = function (Product $product, int $quantity, ?\DateTimeInterface $at = null): void {
+            $movement = $product->stockMovements()->create([
+                'quantity' => -$quantity,
+                'stock_after' => $product->stock - $quantity,
+                'reason' => StockMovementReason::SoldViaWhatsapp,
+            ]);
+            if ($at) {
+                $movement->forceFill(['created_at' => $at])->save();
+            }
+        };
+
+        // Penjualan dijumlahkan per produk.
+        $sell($products[0], 3);
+        $sell($products[0], 4);
+        $sell($products[1], 20);
+        $sell($products[2], 5);
+        $sell($products[3], 2);
+        $sell($products[4], 1);
+        $sell($products[5], 6);
+        // Di luar 30 hari terakhir → tidak dihitung.
+        $sell($products[6], 50, now()->subDays(31));
+        // Pengurangan stok selain penjualan → tidak dihitung.
+        $products[6]->stockMovements()->create([
+            'quantity' => -40,
+            'stock_after' => 60,
+            'reason' => StockMovementReason::DamagedOrLost,
+        ]);
+
+        $response = $this->getJson('/api/admin/dashboard')
+            ->assertOk()
+            ->assertJsonCount(5, 'data.top_selling')
+            ->assertJsonPath('data.top_selling_days', 30)
+            ->assertJsonPath('data.top_selling.0.product.category.name', 'Rangka Atap');
+
+        $this->assertSame(
+            [[$products[1]->id, 20], [$products[0]->id, 7], [$products[5]->id, 6], [$products[2]->id, 5], [$products[3]->id, 2]],
+            collect($response->json('data.top_selling'))->map(fn (array $row) => [$row['product']['id'], $row['sold']])->all(),
+        );
     }
 
     public function test_stock_alerts_list_published_products_running_out(): void
