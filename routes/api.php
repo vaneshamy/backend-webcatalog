@@ -33,6 +33,9 @@ Route::prefix('catalog')->name('catalog.')->controller(CatalogController::class)
 Route::prefix('admin')->name('admin.')->middleware('auth:sanctum')->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::apiResource('categories', CategoryController::class);
+    // Route aksi massal didaftarkan sebelum apiResource agar tidak tertangkap sebagai {product}.
+    Route::patch('products/bulk-status', [ProductController::class, 'bulkUpdateStatus'])->name('products.bulk-status');
+    Route::post('products/bulk-delete', [ProductController::class, 'bulkDestroy'])->name('products.bulk-delete');
     Route::patch('products/{product}/status', [ProductController::class, 'updateStatus'])->name('products.status');
     Route::apiResource('products', ProductController::class);
 });

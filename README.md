@@ -109,10 +109,12 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | GET | `/admin/dashboard` | Ringkasan data |
 | GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |
-| GET | `/admin/products?search=&category_id=&status=&page=&per_page=` | Daftar semua status + pencarian & filter |
+| GET | `/admin/products?search=&category_id=&status=&sort=&direction=&page=&per_page=` | Daftar semua status + pencarian & filter. `sort` = `created_at`/`name`/`price`/`stock`, `direction` = `asc`/`desc` (bawaan: terbaru) |
 | POST | `/admin/products` | Tambah (`multipart/form-data`, field `image` opsional) |
 | GET, PUT, DELETE | `/admin/products/{id}` | Detail / ubah / hapus. Ubah dengan file dikirim sebagai `POST` + `_method=PUT`; `remove_image=1` menghapus gambar |
 | PATCH | `/admin/products/{id}/status` | Ubah status saja |
+| PATCH | `/admin/products/bulk-status` | Ubah status banyak produk: `{ ids: [..], status }` (maks. 100) |
+| POST | `/admin/products/bulk-delete` | Hapus banyak produk beserta gambarnya: `{ ids: [..] }` (maks. 100) |
 
 Format error:
 

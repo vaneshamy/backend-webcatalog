@@ -123,6 +123,85 @@ class ProductApiTest extends TestCase
             ->assertJsonPath('data.0.id', $match->id);
     }
 
+    public function test_admin_list_can_be_sorted_by_price_and_stock(): void
+    {
+        $cheap = Product::factory()->create(['price' => 10000, 'stock' => 50]);
+        $expensive = Product::factory()->create(['price' => 90000, 'stock' => 5]);
+        $middle = Product::factory()->create(['price' => 50000, 'stock' => 20]);
+
+        $this->getJson('/api/admin/products?sort=price&direction=asc')
+            ->assertOk()
+            ->assertJsonPath('data.*.id', [$cheap->id, $middle->id, $expensive->id]);
+
+        $this->getJson('/api/admin/products?sort=stock&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('data.*.id', [$cheap->id, $middle->id, $expensive->id]);
+    }
+
+    public function test_unknown_sort_column_falls_back_to_newest_first(): void
+    {
+        $older = Product::factory()->create(['created_at' => now()->subDay()]);
+        $newer = Product::factory()->create();
+
+        $this->getJson('/api/admin/products?sort=password&direction=asc')
+            ->assertOk()
+            ->assertJsonPath('data.*.id', [$newer->id, $older->id]);
+    }
+
+    public function test_status_of_many_products_can_be_changed_at_once(): void
+    {
+        $selected = Product::factory()->count(2)->create();
+        $untouched = Product::factory()->create();
+
+        $this->patchJson('/api/admin/products/bulk-status', [
+            'ids' => $selected->modelKeys(),
+            'status' => 'published',
+        ])
+            ->assertOk()
+            ->assertJsonPath('updated', 2);
+
+        $this->assertSame(2, Product::query()->published()->count());
+        $this->assertSame(ProductStatus::Draft, $untouched->fresh()->status);
+    }
+
+    public function test_bulk_actions_validate_selection_and_status(): void
+    {
+        $this->patchJson('/api/admin/products/bulk-status', ['ids' => [], 'status' => 'sold'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids', 'status']);
+
+        $this->postJson('/api/admin/products/bulk-delete', ['ids' => [999]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['ids.0']);
+    }
+
+    public function test_many_products_can_be_deleted_at_once_with_their_images(): void
+    {
+        $path = UploadedFile::fake()->image('foto.jpg')->store('products', 'public');
+        $withImage = Product::factory()->create(['image_path' => $path]);
+        $withoutImage = Product::factory()->create();
+        $kept = Product::factory()->create();
+
+        $this->postJson('/api/admin/products/bulk-delete', ['ids' => [$withImage->id, $withoutImage->id]])
+            ->assertOk()
+            ->assertJsonPath('deleted', 2);
+
+        $this->assertModelMissing($withImage);
+        $this->assertModelMissing($withoutImage);
+        $this->assertModelExists($kept);
+        Storage::disk('public')->assertMissing($path);
+    }
+
+    public function test_bulk_routes_require_authentication(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $product = Product::factory()->create();
+
+        $this->withHeaders(['Authorization' => ''])
+            ->postJson('/api/admin/products/bulk-delete', ['ids' => [$product->id]])
+            ->assertUnauthorized();
+    }
+
     public function test_deleting_product_removes_its_image(): void
     {
         $path = UploadedFile::fake()->image('foto.jpg')->store('products', 'public');
