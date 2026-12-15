@@ -87,10 +87,6 @@ class ProductRequest extends FormRequest
             if ($imageCount > self::MAX_IMAGES) {
                 $validator->errors()->add('images', 'Maksimal '.self::MAX_IMAGES.' gambar per produk.');
             }
-
-            if ($imageCount === 0 && $this->input('status') === ProductStatus::Published->value) {
-                $validator->errors()->add('images', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
-            }
         }];
     }
 

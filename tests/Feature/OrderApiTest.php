@@ -94,7 +94,7 @@ class OrderApiTest extends TestCase
             ],
         ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['customer_phone', 'shipping_cost', 'items.0.product_id', 'items.1.quantity', 'items.2.product_id']);
+            ->assertJsonValidationErrors(['customer_phone', 'shipping_cost', 'shipping_address', 'items.0.product_id', 'items.1.quantity', 'items.2.product_id']);
 
         $this->assertSame(0, Order::count());
     }

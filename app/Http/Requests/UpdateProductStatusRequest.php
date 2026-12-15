@@ -3,11 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Enums\ProductStatus;
-use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 class UpdateProductStatusRequest extends FormRequest
 {
@@ -27,24 +25,6 @@ class UpdateProductStatusRequest extends FormRequest
         return [
             'status' => ['required', Rule::enum(ProductStatus::class)],
         ];
-    }
-
-    /**
-     * Produk tanpa foto tidak boleh dipublikasikan.
-     *
-     * @return array<int, callable(Validator): void>
-     */
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            $product = $this->route('product');
-
-            if ($this->input('status') === ProductStatus::Published->value
-                && $product instanceof Product
-                && $product->images()->doesntExist()) {
-                $validator->errors()->add('status', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
-            }
-        }];
     }
 
     /**

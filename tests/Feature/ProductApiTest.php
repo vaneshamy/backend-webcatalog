@@ -237,51 +237,22 @@ class ProductApiTest extends TestCase
         $this->assertSame(ProductStatus::Draft, $untouched->fresh()->status);
     }
 
-    public function test_product_without_images_cannot_be_published(): void
+    public function test_product_without_images_can_be_published(): void
     {
         $this->post('/api/admin/products', $this->validInput(), ['Accept' => 'application/json'])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.images.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
+            ->assertCreated()
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.image_url', null);
 
-        $product = Product::factory()->published()->create();
-        $this->storeImage($product);
+        $draft = Product::factory()->create();
+        $this->patchJson("/api/admin/products/{$draft->id}/status", ['status' => 'published'])->assertOk();
 
-        $this->put("/api/admin/products/{$product->id}", [...$this->validInput($product), 'image_order' => []], ['Accept' => 'application/json'])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.images.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
+        $others = Product::factory()->count(2)->create();
+        $this->patchJson('/api/admin/products/bulk-status', ['ids' => $others->modelKeys(), 'status' => 'published'])
+            ->assertOk()
+            ->assertJsonPath('updated', 2);
 
-        $this->assertSame(1, $product->images()->count());
-        $this->assertSame(1, Product::query()->count());
-    }
-
-    public function test_product_without_images_cannot_be_published_from_the_table(): void
-    {
-        $product = Product::factory()->create();
-
-        $this->patchJson("/api/admin/products/{$product->id}/status", ['status' => 'published'])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.status.0', Product::PUBLISH_REQUIRES_IMAGE_MESSAGE);
-
-        $this->assertSame(ProductStatus::Draft, $product->fresh()->status);
-    }
-
-    public function test_bulk_publish_is_rejected_when_a_selected_product_has_no_images(): void
-    {
-        $withImage = Product::factory()->create();
-        $this->storeImage($withImage);
-        $withoutImage = Product::factory()->create(['name' => 'Reng 30']);
-
-        $this->patchJson('/api/admin/products/bulk-status', [
-            'ids' => [$withImage->id, $withoutImage->id],
-            'status' => 'published',
-        ])
-            ->assertUnprocessable()
-            ->assertJsonPath('errors.ids.0', '1 produk belum punya foto sehingga tidak bisa dipublikasikan: Reng 30.');
-
-        $this->assertSame(0, Product::query()->published()->count());
-
-        $this->patchJson('/api/admin/products/bulk-status', ['ids' => [$withoutImage->id], 'status' => 'archived'])
-            ->assertOk();
+        $this->assertSame(4, Product::query()->published()->count());
     }
 
     public function test_bulk_actions_validate_selection_and_status(): void
