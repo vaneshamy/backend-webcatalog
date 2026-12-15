@@ -43,6 +43,16 @@ enum StockMovementReason: string
     }
 
     /**
+     * Alasan yang membentuk angka penjualan: terjual (negatif) dikurangi pesanan yang dibatalkan (positif).
+     *
+     * @return list<string>
+     */
+    public static function salesValues(): array
+    {
+        return [self::SoldViaWhatsapp->value, self::OrderCancelled->value];
+    }
+
+    /**
      * Alasan yang boleh dipilih admin lewat dialog Ubah Stok. Penjualan dicatat lewat pesanan,
      * sehingga stok yang sama tidak terpotong dua kali.
      *

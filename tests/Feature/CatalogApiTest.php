@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\StockMovementReason;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,5 +58,40 @@ class CatalogApiTest extends TestCase
         $this->getJson('/api/catalog/categories')
             ->assertOk()
             ->assertJsonPath('data.0.products_count', 2);
+    }
+
+    public function test_best_sellers_rank_published_products_by_net_sales_then_newest(): void
+    {
+        $sell = function (Product $product, int $quantity, StockMovementReason $reason = StockMovementReason::SoldViaWhatsapp): void {
+            $product->stockMovements()->create([
+                'quantity' => $reason === StockMovementReason::OrderCancelled ? $quantity : -$quantity,
+                'stock_after' => 0,
+                'reason' => $reason,
+            ]);
+        };
+
+        $top = Product::factory()->published()->create(['created_at' => now()->subDays(5)]);
+        $second = Product::factory()->published()->create(['created_at' => now()->subDays(4)]);
+        $cancelled = Product::factory()->published()->create(['created_at' => now()->subDays(3)]);
+        $newest = Product::factory()->published()->create(['created_at' => now()->subDay()]);
+        $draft = Product::factory()->create();
+
+        $sell($top, 30);
+        $sell($second, 10);
+        // Terjual lalu dibatalkan seluruhnya → dianggap belum terjual.
+        $sell($cancelled, 50);
+        $sell($cancelled, 50, StockMovementReason::OrderCancelled);
+        // Bukan penjualan → tidak dihitung.
+        $sell($newest, 99, StockMovementReason::DamagedOrLost);
+        $sell($draft, 100);
+
+        $this->getJson('/api/catalog/products/best-sellers')
+            ->assertOk()
+            ->assertJsonCount(4, 'data')
+            ->assertJsonMissingPath('data.0.units_sold')
+            ->assertJsonPath('data.*.id', [$top->id, $second->id, $newest->id, $cancelled->id]);
+
+        $this->getJson('/api/catalog/products/best-sellers?limit=2')
+            ->assertJsonPath('data.*.id', [$top->id, $second->id]);
     }
 }

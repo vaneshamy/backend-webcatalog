@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\ProductStatus;
 use App\Enums\StockMovementReason;
 use App\Exceptions\InsufficientStockException;
+use Carbon\CarbonInterface;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 #[Fillable(['category_id', 'name', 'price', 'stock', 'description', 'status'])]
@@ -194,6 +197,38 @@ class Product extends Model
     protected function withoutImages(Builder $query): void
     {
         $query->doesntHave('images');
+    }
+
+    /**
+     * Tambah kolom `units_sold`: jumlah terjual bersih (terjual dikurangi pesanan yang dibatalkan),
+     * sejak `$since` atau sepanjang waktu.
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function withUnitsSold(Builder $query, ?CarbonInterface $since = null): void
+    {
+        $query->addSelect(['units_sold' => self::unitsSoldQuery($since)]);
+    }
+
+    /**
+     * Hanya produk yang pernah terjual (bersih) sejak `$since`.
+     *
+     * @param  Builder<Product>  $query
+     */
+    #[Scope]
+    protected function sold(Builder $query, ?CarbonInterface $since = null): void
+    {
+        $query->where(self::unitsSoldQuery($since), '>', 0);
+    }
+
+    private static function unitsSoldQuery(?CarbonInterface $since): QueryBuilder
+    {
+        return DB::table('stock_movements')
+            ->selectRaw('coalesce(sum(-stock_movements.quantity), 0)')
+            ->whereColumn('stock_movements.product_id', 'products.id')
+            ->whereIn('stock_movements.reason', StockMovementReason::salesValues())
+            ->when($since, fn (QueryBuilder $query, CarbonInterface $since) => $query->where('stock_movements.created_at', '>=', $since));
     }
 
     /**

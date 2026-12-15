@@ -3,12 +3,10 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ProductStatus;
-use App\Enums\StockMovementReason;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ProductResource;
 use App\Models\Category;
 use App\Models\Product;
-use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
@@ -66,37 +64,27 @@ class DashboardController extends Controller
     }
 
     /**
-     * Lima produk dengan penjualan terbanyak, dihitung dari mutasi stok
-     * "Terjual via WhatsApp" (dikurangi pesanan yang dibatalkan) selama TOP_SELLING_DAYS hari terakhir.
+     * Lima produk dengan penjualan terbanyak (semua status) selama TOP_SELLING_DAYS hari terakhir;
+     * lihat Product::withUnitsSold.
      *
      * @return list<array{product: ProductResource, sold: int}>
      */
     private function topSelling(): array
     {
-        $soldByProduct = StockMovement::query()
-            ->toBase()
-            // Pesanan yang dibatalkan mengembalikan stok, jadi ikut dihitung sebagai pengurang.
-            ->whereIn('reason', [StockMovementReason::SoldViaWhatsapp->value, StockMovementReason::OrderCancelled->value])
-            ->where('created_at', '>=', now()->subDays(self::TOP_SELLING_DAYS))
-            ->selectRaw('product_id, sum(-quantity) as sold')
-            ->groupBy('product_id')
-            ->havingRaw('sum(-quantity) > 0')
-            ->orderByDesc('sold')
-            ->orderBy('product_id')
-            ->limit(5)
-            ->pluck('sold', 'product_id');
+        $since = now()->subDays(self::TOP_SELLING_DAYS);
 
-        $products = Product::query()
+        return Product::query()
             ->with(['category', 'images'])
-            ->findMany($soldByProduct->keys())
-            ->keyBy('id');
-
-        return $soldByProduct
-            ->map(fn (int|string $sold, int $productId) => [
-                'product' => ProductResource::make($products[$productId]),
-                'sold' => (int) $sold,
+            ->withUnitsSold($since)
+            ->sold($since)
+            ->orderByDesc('units_sold')
+            ->orderBy('id')
+            ->limit(5)
+            ->get()
+            ->map(fn (Product $product) => [
+                'product' => ProductResource::make($product),
+                'sold' => (int) $product->units_sold,
             ])
-            ->values()
             ->all();
     }
 }

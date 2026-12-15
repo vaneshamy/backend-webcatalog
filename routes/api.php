@@ -30,6 +30,8 @@ Route::prefix('auth')->name('auth.')->group(function () {
 
 Route::prefix('catalog')->name('catalog.')->controller(CatalogController::class)->group(function () {
     Route::get('products', 'products')->name('products.index');
+    // Didaftarkan sebelum products/{slug} agar tidak tertangkap sebagai slug.
+    Route::get('products/best-sellers', 'bestSellers')->name('products.best-sellers');
     Route::get('products/{slug}', 'product')->name('products.show');
     Route::get('categories', 'categories')->name('categories.index');
 });

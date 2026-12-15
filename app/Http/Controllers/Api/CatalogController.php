@@ -18,6 +18,8 @@ class CatalogController extends Controller
 {
     private const PER_PAGE = 12;
 
+    private const BEST_SELLER_COUNT = 4;
+
     public function products(Request $request): AnonymousResourceCollection
     {
         $products = Product::query()
@@ -31,6 +33,26 @@ class CatalogController extends Controller
             ->newestFirst()
             ->paginate(self::PER_PAGE)
             ->withQueryString();
+
+        return ProductResource::collection($products);
+    }
+
+    /**
+     * Produk terlaris untuk beranda (`limit` 1–12, bawaan 4): urut jumlah terjual sepanjang waktu.
+     * Bila penjualan belum cukup, sisanya diisi produk terbaru. Angka penjualan tidak ditampilkan.
+     */
+    public function bestSellers(Request $request): AnonymousResourceCollection
+    {
+        $limit = min(max($request->integer('limit', self::BEST_SELLER_COUNT), 1), self::PER_PAGE);
+
+        $products = Product::query()
+            ->published()
+            ->with(['category', 'images'])
+            ->withUnitsSold()
+            ->orderByDesc('units_sold')
+            ->newestFirst()
+            ->limit($limit)
+            ->get();
 
         return ProductResource::collection($products);
     }
