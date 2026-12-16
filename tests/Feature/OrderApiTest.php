@@ -38,7 +38,7 @@ class OrderApiTest extends TestCase
 
     public function test_order_is_created_with_price_snapshot_without_touching_stock(): void
     {
-        $kanal = Product::factory()->create(['name' => 'Kanal C 75', 'price' => 98000, 'stock' => 50]);
+        $kanal = Product::factory()->create(['name' => 'Kanal C 75', 'price' => 98000, 'unit' => 'batang', 'stock' => 50]);
         $reng = Product::factory()->create(['name' => 'Reng 30', 'price' => 45000, 'stock' => 20]);
 
         $response = $this->postJson('/api/admin/orders', [
@@ -64,12 +64,15 @@ class OrderApiTest extends TestCase
             ->assertJsonPath('data.fulfillment_label', 'Diantar')
             ->assertJsonPath('data.total', 1310000)
             ->assertJsonPath('data.items.0.product_name', 'Kanal C 75')
+            ->assertJsonPath('data.items.0.unit', 'batang')
             ->assertJsonPath('data.items.0.subtotal', 980000)
             ->assertJsonPath('data.user.name', 'Admin Toko');
 
-        // Harga produk berubah setelahnya tidak mengubah pesanan.
-        $kanal->update(['price' => 120000]);
-        $this->getJson('/api/admin/orders/1')->assertJsonPath('data.items.0.unit_price', 98000);
+        // Harga & satuan produk berubah setelahnya tidak mengubah pesanan.
+        $kanal->update(['price' => 120000, 'unit' => 'lembar']);
+        $this->getJson('/api/admin/orders/1')
+            ->assertJsonPath('data.items.0.unit_price', 98000)
+            ->assertJsonPath('data.items.0.unit', 'batang');
 
         $this->assertSame(50, $kanal->fresh()->stock);
         $this->assertSame(20, $reng->fresh()->stock);

@@ -23,6 +23,7 @@ class ProductFactory extends Factory
             'category_id' => Category::factory(),
             'name' => ucfirst(fake()->unique()->words(3, true)),
             'price' => fake()->numberBetween(5, 500) * 1000,
+            'unit' => fake()->randomElement(['batang', 'lembar', 'pcs', 'dus']),
             'stock' => fake()->numberBetween(0, 500),
             'description' => fake()->sentence(),
             'status' => ProductStatus::Draft,

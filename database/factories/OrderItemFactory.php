@@ -24,6 +24,7 @@ class OrderItemFactory extends Factory
             'product_id' => Product::factory(),
             'product_name' => fn (array $attributes) => Product::find($attributes['product_id'])?->name ?? fake()->words(3, true),
             'unit_price' => fn (array $attributes) => Product::find($attributes['product_id'])?->price ?? 50000,
+            'unit' => fn (array $attributes) => Product::find($attributes['product_id'])?->unit ?? Product::DEFAULT_UNIT,
             'quantity' => fake()->numberBetween(1, 10),
         ];
     }

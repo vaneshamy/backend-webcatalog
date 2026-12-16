@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Satu produk dalam pesanan. Nama & harga adalah salinan saat pesanan dibuat/diubah;
  * `product` null berarti produknya sudah dihapus.
  */
-#[Fillable(['product_id', 'product_name', 'unit_price', 'quantity'])]
+#[Fillable(['product_id', 'product_name', 'unit_price', 'unit', 'quantity'])]
 class OrderItem extends Model
 {
     /** @use HasFactory<OrderItemFactory> */

@@ -71,6 +71,31 @@ class ProductApiTest extends TestCase
             ->assertJsonPath('errors.status.0', 'Status tidak valid.');
     }
 
+    public function test_unit_defaults_to_pcs_is_kept_when_omitted_and_validated(): void
+    {
+        $this->postJson('/api/admin/products', $this->validInput())
+            ->assertCreated()
+            ->assertJsonPath('data.unit', Product::DEFAULT_UNIT);
+
+        $product = Product::factory()->create(['unit' => 'batang']);
+
+        $this->putJson("/api/admin/products/{$product->id}", $this->validInput($product))
+            ->assertOk()
+            ->assertJsonPath('data.unit', 'batang');
+
+        $this->putJson("/api/admin/products/{$product->id}", [...$this->validInput($product), 'unit' => '  lembar '])
+            ->assertOk()
+            ->assertJsonPath('data.unit', 'lembar');
+
+        $this->putJson("/api/admin/products/{$product->id}", [...$this->validInput($product), 'unit' => ''])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['unit' => 'Satuan wajib diisi.']);
+
+        $this->putJson("/api/admin/products/{$product->id}", [...$this->validInput($product), 'unit' => str_repeat('a', 21)])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['unit' => 'Satuan maksimal 20 karakter.']);
+    }
+
     public function test_non_image_upload_is_rejected(): void
     {
         $this->post('/api/admin/products', [

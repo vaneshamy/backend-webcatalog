@@ -41,6 +41,7 @@ class OrderResource extends JsonResource
                 'product_id' => $item->product_id,
                 'product_name' => $item->product_name,
                 'unit_price' => (float) $item->unit_price,
+                'unit' => $item->unit,
                 'quantity' => $item->quantity,
                 'subtotal' => $item->subtotal(),
                 'product' => $item->product ? [

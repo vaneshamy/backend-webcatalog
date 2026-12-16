@@ -32,6 +32,7 @@ class ProductResource extends JsonResource
             'slug' => $this->slug,
             // Kolom decimal dibaca sebagai string; frontend memerlukan angka.
             'price' => (float) $this->price,
+            'unit' => $this->unit,
             'stock' => $this->stock,
             'description' => $this->description,
             'status' => $this->status,

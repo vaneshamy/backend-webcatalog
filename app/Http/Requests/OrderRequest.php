@@ -67,9 +67,9 @@ class OrderRequest extends FormRequest
     }
 
     /**
-     * Baris pesanan dengan nama & harga produk saat ini, sesuai urutan di form.
+     * Baris pesanan dengan nama, harga, & satuan produk saat ini, sesuai urutan di form.
      *
-     * @return list<array{product_id: int, product_name: string, unit_price: string, quantity: int}>
+     * @return list<array{product_id: int, product_name: string, unit_price: string, unit: string, quantity: int}>
      */
     public function orderItems(): array
     {
@@ -80,6 +80,7 @@ class OrderRequest extends FormRequest
             'product_id' => (int) $item['product_id'],
             'product_name' => $products[$item['product_id']]->name,
             'unit_price' => $products[$item['product_id']]->price,
+            'unit' => $products[$item['product_id']]->unit,
             'quantity' => (int) $item['quantity'],
         ], array_values($items));
     }

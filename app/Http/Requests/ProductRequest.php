@@ -59,6 +59,8 @@ class ProductRequest extends FormRequest
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             // Batas atas mengikuti kolom decimal(15,2) dan unsigned int.
             'price' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
+            // Tanpa field ini, satuan lama dipertahankan (produk baru: "pcs").
+            'unit' => ['sometimes', 'required', 'string', 'max:20'],
             // Stok hanya diisi saat produk dibuat; setelah itu diubah lewat mutasi stok (Ubah Stok).
             'stock' => $this->product()
                 ? ['prohibited']
@@ -301,6 +303,8 @@ class ProductRequest extends FormRequest
             'price.numeric' => 'Harga harus berupa angka.',
             'price.min' => 'Harga tidak boleh negatif.',
             'price.max' => 'Harga terlalu besar.',
+            'unit.required' => 'Satuan wajib diisi.',
+            'unit.max' => 'Satuan maksimal 20 karakter.',
             'stock.required' => 'Stok wajib diisi.',
             'stock.integer' => 'Stok harus berupa bilangan bulat.',
             'stock.min' => 'Stok tidak boleh negatif.',

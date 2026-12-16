@@ -122,7 +122,7 @@
                 <tr>
                     <td class="no">{{ $loop->iteration }}</td>
                     <td class="name">{{ $item->product_name }}</td>
-                    <td class="num">{{ number_format($item->quantity, 0, ',', '.') }}</td>
+                    <td class="num">{{ number_format($item->quantity, 0, ',', '.') }} {{ $item->unit }}</td>
                     <td class="num">{{ $rupiah($item->unit_price) }}</td>
                     <td class="num">{{ $rupiah($item->subtotal()) }}</td>
                 </tr>

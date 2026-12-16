@@ -18,7 +18,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
-#[Fillable(['category_id', 'name', 'price', 'stock', 'description', 'status'])]
+#[Fillable(['category_id', 'name', 'price', 'unit', 'stock', 'description', 'status'])]
 class Product extends Model
 {
     /** @use HasFactory<ProductFactory> */
@@ -38,6 +38,16 @@ class Product extends Model
      * Stok awal produk baru langsung tercatat sebagai mutasi pertama, sehingga setiap angka
      * stok punya asal-usul. Dijalankan di dalam transaksi penyimpanan produk (bila ada).
      */
+    /** Satuan bawaan bila admin tidak mengisinya (sama dengan default kolom). */
+    public const DEFAULT_UNIT = 'pcs';
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'unit' => self::DEFAULT_UNIT,
+    ];
+
     protected static function booted(): void
     {
         static::created(function (Product $product): void {
