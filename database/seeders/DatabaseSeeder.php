@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             CategorySeeder::class,
             CategoryHighlightSeeder::class,
             ProductSeeder::class,
+            ProductImageSeeder::class,
             ProductSpecSeeder::class,
             ProductVariantSeeder::class,
         ]);

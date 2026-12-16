@@ -82,6 +82,18 @@ class ProductSpecSeeder extends Seeder
                 ],
                 default => [],
             },
+            'Plafon' => preg_match('/Hollow Plafon (\d+) x (\d+)/', $name, $size) ? [
+                ['Penampang', "{$size[1]}0 x {$size[2]}0 mm", true],
+                ['Ketebalan', (string) $thickness, true],
+                ['Panjang', '4 m', true],
+                ['Lapisan', 'Zinc-Aluminium AZ100'],
+                ['Fungsi', 'Rangka plafon gypsum & GRC'],
+            ] : (str_starts_with($name, 'Wall Angle') ? [
+                ['Ukuran', '20 x 20 mm', true],
+                ['Ketebalan', (string) $thickness, true],
+                ['Panjang', '4 m', true],
+                ['Fungsi', 'Penahan plafon di tepi dinding'],
+            ] : []),
             default => [],
         };
     }

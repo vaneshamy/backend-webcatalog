@@ -134,6 +134,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 - `image_order[]`: susunan akhir galeri, berisi `id:{id gambar lama}` atau `new:{indeks di images[]}`. Elemen pertama menjadi cover; gambar lama yang tidak disebut dihapus. `image_order` kosong menghapus semua gambar.
 - Tanpa `image_order`, gambar lama tetap dan file baru ditambahkan di belakang.
 - `specs[i][label]`, `specs[i][value]`, `specs[i][is_key]` (`1`/`0`): daftar lengkap spesifikasi berurutan yang menggantikan spesifikasi lama. Maksimal 20 baris, label tidak boleh kembar, dan maksimal 4 spesifikasi kunci. `specs` kosong menghapus semuanya; tanpa `specs`, spesifikasi lama dipertahankan. Respons produk menyertakan `specs: [{label, value, is_key}]`.
+- `unit` (maks. 20, mis. `batang`, `lembar`, `dus`): satuan jual; harga berlaku per satuan ini. Produk baru tanpa `unit` memakai `pcs`, dan tanpa field ini saat mengubah produk, satuan lama dipertahankan. Respons produk menyertakan `unit`; item pesanan menyalin satuan saat pesanan dibuat (`items[].unit`) dan nota PDF menampilkannya (mis. "10 batang").
 - `variants[i][type]` (`model`/`color`), `variants[i][name]` (maks. 40), `variants[i][color_hex]` (`#RRGGBB`, wajib untuk warna), `variants[i][image_index]` (opsional, hanya model): daftar lengkap pilihan pembeli yang menggantikan varian lama. `image_index` menunjuk posisi foto pada susunan akhir galeri (`image_order`). Maksimal 12 varian per jenis dan nama tidak boleh kembar dalam satu jenis. `variants` kosong menghapus semuanya; tanpa `variants`, varian lama dipertahankan. Varian hanya pilihan: stok dan harga tetap milik produk. Respons detail menyertakan `variants: [{type, name, color_hex, image_id}]` (model lebih dulu, lalu warna); bila fotonya dihapus, model tetap ada tanpa foto (`image_id: null`).
 
 Format error:
@@ -160,7 +161,9 @@ Karena `MAIL_MAILER=log`, email reset tidak dikirim sungguhan. Untuk mencobanya:
 
 Untuk mengembalikan kata sandi admin ke `password123`, jalankan `php artisan db:seed --class=AdminSeeder`.
 
-Untuk database yang sudah ada sebelum fitur spesifikasi dan keunggulan, jalankan `php artisan migrate`, lalu `php artisan db:seed --class=ProductSpecSeeder`, `php artisan db:seed --class=CategoryHighlightSeeder`, dan `php artisan db:seed --class=ProductVariantSeeder`. Seeder tersebut hanya mengisi data contoh untuk produk atau kategori yang belum punya data tersebut.
+Untuk database yang sudah ada sebelum fitur spesifikasi dan keunggulan, jalankan `php artisan migrate`, lalu `php artisan db:seed --class=ProductSpecSeeder`, `php artisan db:seed --class=CategoryHighlightSeeder`, `php artisan db:seed --class=ProductVariantSeeder`, dan `php artisan db:seed --class=ProductImageSeeder`. Seeder tersebut hanya mengisi data contoh untuk produk atau kategori yang belum punya data tersebut. `ProductSeeder` juga aman dijalankan ulang: produk yang sudah ada (berdasarkan nama) dilewati sehingga stok tidak tertimpa.
+
+Foto produk contoh ada di `database/seeders/images/products`: ilustrasi render 1200 x 900 (rasio 4:3, sama dengan hasil crop di admin) yang dibuat khusus untuk proyek ini, bukan foto dari situs lain. `ProductImageSeeder` menyalinnya ke disk `public` sebagai cover produk yang belum punya gambar, jadi pastikan `php artisan storage:link` sudah dijalankan. Foto asli bisa diunggah kapan saja lewat form produk di admin.
 Untuk email sungguhan, isi konfigurasi SMTP (`MAIL_MAILER=smtp`, `MAIL_HOST`, dst.) di `.env`.
 
 ## Struktur Kode
@@ -191,7 +194,7 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 
 - **categories**: `id`, `name` (unik), `slug` (unik), `description`, timestamps.
 - **category_highlights**: `id`, `category_id` (FK → categories, `cascade on delete`), `icon` (30), `title` (60), `description` (160, nullable), `position`, timestamps. Index (`category_id`, `position`).
-- **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
+- **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `unit` (20, default `pcs`), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
 - **product_images**: `id`, `product_id` (FK → products, `cascade on delete`), `path`, `position` (0 = cover), timestamps. Index (`product_id`, `position`).
 - **product_specs**: `id`, `product_id` (FK → products, `cascade on delete`), `label` (60), `value` (100), `is_key` (spesifikasi kunci), `position`, timestamps. Index (`product_id`, `position`). Berbentuk label + nilai agar tiap kategori bebas menentukan spesifikasinya tanpa migrasi baru.
 - **product_variants**: `id`, `product_id` (FK → products, `cascade on delete`), `type` (`model`/`color`), `name` (40), `color_hex` (char 7, nullable), `product_image_id` (FK → product_images, nullable, `null on delete`), `position`, timestamps. Index (`product_id`, `type`, `position`).

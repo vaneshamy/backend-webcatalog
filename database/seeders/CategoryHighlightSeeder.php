@@ -41,6 +41,11 @@ class CategoryHighlightSeeder extends Seeder
                 ['check-circle', 'Pas dengan rangka', 'Dipilih untuk profil baja ringan yang kami jual.'],
                 ['truck', 'Satu kali pesan', 'Lengkapi kebutuhan proyek dalam satu pengiriman.'],
             ],
+            'Plafon' => [
+                ['check-circle', 'Rata & presisi', 'Profil lurus membuat permukaan plafon rapi tanpa bergelombang.'],
+                ['shield', 'Anti rayap', 'Pengganti rangka kayu yang tidak lapuk dan tidak melengkung.'],
+                ['wrench', 'Mudah dipasang', 'Ringan dan cukup disekrup ke papan gypsum atau GRC.'],
+            ],
         ];
 
         Category::query()->doesntHave('highlights')->whereIn('name', array_keys($highlights))->each(
