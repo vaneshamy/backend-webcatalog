@@ -35,10 +35,6 @@ class Product extends Model
      */
     public const MAX_STOCK = 4_294_967_295;
 
-    /**
-     * Stok awal produk baru langsung tercatat sebagai mutasi pertama, sehingga setiap angka
-     * stok punya asal-usul. Dijalankan di dalam transaksi penyimpanan produk (bila ada).
-     */
     /** Satuan bawaan bila admin tidak mengisinya (sama dengan default kolom). */
     public const DEFAULT_UNIT = 'pcs';
 
@@ -50,12 +46,23 @@ class Product extends Model
     public const UNITS = ['batang', 'lembar', 'pcs', 'm', 'm²', 'roll', 'dus', 'pak', 'set'];
 
     /**
+     * Relasi yang dimuat untuk detail produk di admin (form, detail, hasil ubah stok).
+     *
+     * @var list<string>
+     */
+    public const DETAIL_RELATIONS = ['category', 'images', 'specs', 'variants'];
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [
         'unit' => self::DEFAULT_UNIT,
     ];
 
+    /**
+     * Stok awal produk baru langsung tercatat sebagai mutasi pertama, sehingga setiap angka
+     * stok punya asal-usul. Dijalankan di dalam transaksi penyimpanan produk (bila ada).
+     */
     protected static function booted(): void
     {
         static::created(function (Product $product): void {

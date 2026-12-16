@@ -20,11 +20,16 @@ class CatalogController extends Controller
 
     private const BEST_SELLER_COUNT = 4;
 
+    /**
+     * Relasi untuk kartu produk (cover, kategori, chip spesifikasi kunci).
+     */
+    private const CARD_RELATIONS = ['category', 'images', 'specs'];
+
     public function products(Request $request): AnonymousResourceCollection
     {
         $products = Product::query()
             ->published()
-            ->with(['category', 'images', 'specs'])
+            ->with(self::CARD_RELATIONS)
             ->search($request->string('search')->toString())
             ->when(
                 $request->filled('category'),
@@ -47,7 +52,7 @@ class CatalogController extends Controller
 
         $products = Product::query()
             ->published()
-            ->with(['category', 'images', 'specs'])
+            ->with(self::CARD_RELATIONS)
             ->withUnitsSold()
             ->orderByDesc('units_sold')
             ->newestFirst()

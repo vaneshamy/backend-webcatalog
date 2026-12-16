@@ -25,8 +25,6 @@ class ProductController extends Controller
 {
     private const IMAGE_DIRECTORY = 'products';
 
-    private const RELATIONS = ['category', 'images', 'specs', 'variants'];
-
     /**
      * Kolom yang boleh dipakai untuk mengurutkan daftar admin (nilai `sort`).
      */
@@ -46,7 +44,7 @@ class ProductController extends Controller
         $direction = $request->query('direction') === 'asc' ? 'asc' : 'desc';
 
         $products = Product::query()
-            ->with(self::RELATIONS)
+            ->with(Product::DETAIL_RELATIONS)
             ->search($request->string('search')->toString())
             ->when($request->integer('category_id'), fn (Builder $query, int $id) => $query->where('category_id', $id))
             ->when($status, fn (Builder $query, ProductStatus $status) => $query->where('status', $status))
@@ -69,12 +67,12 @@ class ProductController extends Controller
         $product = new Product($request->productAttributes());
         $this->saveProduct($request, $product);
 
-        return new ProductResource($product->load(self::RELATIONS));
+        return new ProductResource($product->load(Product::DETAIL_RELATIONS));
     }
 
     public function show(Product $product): ProductResource
     {
-        return new ProductResource($product->load(self::RELATIONS));
+        return new ProductResource($product->load(Product::DETAIL_RELATIONS));
     }
 
     public function update(ProductRequest $request, Product $product): ProductResource
@@ -82,7 +80,7 @@ class ProductController extends Controller
         $product->fill($request->productAttributes());
         $this->saveProduct($request, $product);
 
-        return new ProductResource($product->load(self::RELATIONS));
+        return new ProductResource($product->load(Product::DETAIL_RELATIONS));
     }
 
     /**
@@ -92,7 +90,7 @@ class ProductController extends Controller
     {
         $product->update(['status' => $request->enum('status', ProductStatus::class)]);
 
-        return new ProductResource($product->load(self::RELATIONS));
+        return new ProductResource($product->load(Product::DETAIL_RELATIONS));
     }
 
     public function destroy(Product $product): JsonResponse
