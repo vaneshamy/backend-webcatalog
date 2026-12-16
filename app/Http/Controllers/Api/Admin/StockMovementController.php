@@ -44,7 +44,7 @@ class StockMovementController extends Controller
         }
 
         return (new StockMovementResource($movement->load('user:id,name')))
-            ->additional(['product' => new ProductResource($product->fresh(['category', 'images']))])
+            ->additional(['product' => new ProductResource($product->fresh(['category', 'images', 'specs']))])
             ->response()
             ->setStatusCode(201);
     }

@@ -4,12 +4,14 @@ namespace App\Http\Resources;
 
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductSpec;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Relasi `category` dan `images` wajib sudah di-eager load oleh controller.
  * `images` terurut dengan cover di indeks 0; `image_url` adalah URL cover.
+ * `specs` hanya disertakan bila relasinya dimuat (daftar & detail produk admin/katalog).
  *
  * @mixin Product
  */
@@ -34,6 +36,11 @@ class ProductResource extends JsonResource
                 'id' => $image->id,
                 'url' => $image->url(),
             ])->values(),
+            'specs' => $this->whenLoaded('specs', fn () => $this->specs->map(fn (ProductSpec $spec) => [
+                'label' => $spec->label,
+                'value' => $spec->value,
+                'is_key' => $spec->is_key,
+            ])->values()),
             'category' => [
                 'id' => $this->category->id,
                 'name' => $this->category->name,

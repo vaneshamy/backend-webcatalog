@@ -132,6 +132,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 - `images[]`: file baru.
 - `image_order[]`: susunan akhir galeri, berisi `id:{id gambar lama}` atau `new:{indeks di images[]}`. Elemen pertama menjadi cover; gambar lama yang tidak disebut dihapus. `image_order` kosong menghapus semua gambar.
 - Tanpa `image_order`, gambar lama tetap dan file baru ditambahkan di belakang.
+- `specs[i][label]`, `specs[i][value]`, `specs[i][is_key]` (`1`/`0`): daftar lengkap spesifikasi berurutan yang menggantikan spesifikasi lama. Maksimal 20 baris, label tidak boleh kembar, dan maksimal 4 spesifikasi kunci. `specs` kosong menghapus semuanya; tanpa `specs`, spesifikasi lama dipertahankan. Respons produk menyertakan `specs: [{label, value, is_key}]`.
 
 Format error:
 
@@ -156,6 +157,8 @@ Karena `MAIL_MAILER=log`, email reset tidak dikirim sungguhan. Untuk mencobanya:
 3. Atur kata sandi baru, lalu login.
 
 Untuk mengembalikan kata sandi admin ke `password123`, jalankan `php artisan db:seed --class=AdminSeeder`.
+
+Untuk database yang sudah ada sebelum fitur spesifikasi, jalankan `php artisan migrate` lalu `php artisan db:seed --class=ProductSpecSeeder`. Seeder ini hanya mengisi spesifikasi contoh untuk produk yang belum punya spesifikasi.
 Untuk email sungguhan, isi konfigurasi SMTP (`MAIL_MAILER=smtp`, `MAIL_HOST`, dst.) di `.env`.
 
 ## Struktur Kode
@@ -187,6 +190,7 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 - **categories**: `id`, `name` (unik), `slug` (unik), `description`, timestamps.
 - **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
 - **product_images**: `id`, `product_id` (FK → products, `cascade on delete`), `path`, `position` (0 = cover), timestamps. Index (`product_id`, `position`).
+- **product_specs**: `id`, `product_id` (FK → products, `cascade on delete`), `label` (60), `value` (100), `is_key` (spesifikasi kunci), `position`, timestamps. Index (`product_id`, `position`). Berbentuk label + nilai agar tiap kategori bebas menentukan spesifikasinya tanpa migrasi baru.
 - **stock_movements**: `id`, `product_id` (FK → products, `cascade on delete`), `user_id` (FK → users, `null on delete`), `quantity` (bertanda: + masuk, − keluar), `stock_after`, `reason`, `note`, timestamps. Hanya ditambah, tidak pernah diubah/dihapus; `products.stock` adalah saldo terkini yang diperbarui dalam transaksi yang sama.
 - **users** + **personal_access_tokens** (Sanctum) + **password_reset_tokens** bawaan Laravel.
 

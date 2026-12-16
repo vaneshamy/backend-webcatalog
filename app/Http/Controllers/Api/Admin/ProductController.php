@@ -24,7 +24,7 @@ class ProductController extends Controller
 {
     private const IMAGE_DIRECTORY = 'products';
 
-    private const RELATIONS = ['category', 'images'];
+    private const RELATIONS = ['category', 'images', 'specs'];
 
     /**
      * Kolom yang boleh dipakai untuk mengurutkan daftar admin (nilai `sort`).
@@ -66,7 +66,7 @@ class ProductController extends Controller
     public function store(ProductRequest $request): ProductResource
     {
         $product = new Product($request->productAttributes());
-        $this->saveWithImages($request, $product);
+        $this->saveProduct($request, $product);
 
         return new ProductResource($product->load(self::RELATIONS));
     }
@@ -79,7 +79,7 @@ class ProductController extends Controller
     public function update(ProductRequest $request, Product $product): ProductResource
     {
         $product->fill($request->productAttributes());
-        $this->saveWithImages($request, $product);
+        $this->saveProduct($request, $product);
 
         return new ProductResource($product->load(self::RELATIONS));
     }
@@ -138,10 +138,10 @@ class ProductController extends Controller
     }
 
     /**
-     * Simpan produk beserta galerinya dalam satu transaksi. File baru diunggah lebih dulu dan
-     * dihapus lagi bila penyimpanan gagal; file gambar yang dibuang baru dihapus setelah berhasil.
+     * Simpan produk beserta galeri & spesifikasinya dalam satu transaksi. File baru diunggah lebih
+     * dulu dan dihapus lagi bila penyimpanan gagal; file gambar yang dibuang baru dihapus setelah berhasil.
      */
-    private function saveWithImages(ProductRequest $request, Product $product): void
+    private function saveProduct(ProductRequest $request, Product $product): void
     {
         $uploadedPaths = array_map(
             fn (UploadedFile $file) => $file->store(self::IMAGE_DIRECTORY, 'public'),
@@ -151,6 +151,7 @@ class ProductController extends Controller
         try {
             $removedPaths = DB::transaction(function () use ($request, $product, $uploadedPaths): array {
                 $product->save();
+                $this->syncSpecs($product, $request->specs());
 
                 return $this->syncImages($product, $request->finalImageOrder($product->images()->pluck('id')->all()), $uploadedPaths);
             });
@@ -161,6 +162,25 @@ class ProductController extends Controller
         }
 
         Storage::disk('public')->delete($removedPaths);
+    }
+
+    /**
+     * Ganti seluruh spesifikasi dengan daftar baru (urutan = posisi). Null = tidak diubah.
+     *
+     * @param  list<array{label: string, value: string, is_key: bool}>|null  $specs
+     */
+    private function syncSpecs(Product $product, ?array $specs): void
+    {
+        if ($specs === null) {
+            return;
+        }
+
+        $product->specs()->delete();
+        $product->specs()->createMany(array_map(
+            fn (array $spec, int $position) => [...$spec, 'position' => $position],
+            $specs,
+            array_keys($specs),
+        ));
     }
 
     /**

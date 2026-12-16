@@ -18,10 +18,20 @@ use Illuminate\Validation\Validator;
  * Gambar lama yang tidak disebut di `image_order` dihapus; `image_order` kosong menghapus
  * semua gambar. Tanpa `image_order`, gambar lama dipertahankan dan file baru ditambahkan
  * di belakangnya.
+ *
+ * Spesifikasi: `specs[i][label|value|is_key]` adalah daftar lengkap berurutan yang menggantikan
+ * spesifikasi lama. `specs` kosong menghapus semuanya; tanpa `specs`, spesifikasi lama dipertahankan.
  */
 class ProductRequest extends FormRequest
 {
     public const MAX_IMAGES = 8;
+
+    public const MAX_SPECS = 20;
+
+    /**
+     * Spesifikasi kunci tampil sebagai chip di kartu katalog dan angka besar di detail produk.
+     */
+    public const MAX_KEY_SPECS = 4;
 
     private const ORDER_TOKEN = '/^(id|new):(\d+)$/';
 
@@ -53,51 +63,99 @@ class ProductRequest extends FormRequest
             'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
             'image_order' => ['sometimes', 'nullable', 'array', 'max:'.self::MAX_IMAGES],
             'image_order.*' => ['string', 'distinct', 'regex:'.self::ORDER_TOKEN],
+            'specs' => ['sometimes', 'nullable', 'array', 'max:'.self::MAX_SPECS],
+            'specs.*' => ['array:label,value,is_key'],
+            'specs.*.label' => ['required', 'string', 'max:60'],
+            'specs.*.value' => ['required', 'string', 'max:100'],
+            'specs.*.is_key' => ['sometimes', 'boolean'],
         ];
     }
 
     /**
      * Token `id:` harus milik produk ini, token `new:` harus menunjuk file yang diunggah,
-     * total gambar akhir tidak melebihi batas, dan produk Published punya minimal satu gambar.
+     * dan total gambar akhir tidak melebihi batas. Label spesifikasi tidak boleh kembar dan
+     * spesifikasi kunci paling banyak MAX_KEY_SPECS.
      *
      * @return array<int, callable(Validator): void>
      */
     public function after(): array
     {
-        return [function (Validator $validator): void {
-            if ($validator->errors()->hasAny(['images', 'images.*', 'image_order', 'image_order.*'])) {
+        return [$this->validateImages(...), $this->validateSpecs(...)];
+    }
+
+    private function validateSpecs(Validator $validator): void
+    {
+        if ($validator->errors()->hasAny(['specs', 'specs.*'])) {
+            return;
+        }
+
+        $seenLabels = [];
+        foreach ($this->specs() ?? [] as $index => $spec) {
+            $normalized = mb_strtolower($spec['label']);
+            if (in_array($normalized, $seenLabels, true)) {
+                $validator->errors()->add("specs.{$index}.label", 'Label spesifikasi tidak boleh sama.');
+            }
+            $seenLabels[] = $normalized;
+        }
+
+        $keyCount = count(array_filter($this->specs() ?? [], fn (array $spec) => $spec['is_key']));
+        if ($keyCount > self::MAX_KEY_SPECS) {
+            $validator->errors()->add('specs', 'Maksimal '.self::MAX_KEY_SPECS.' spesifikasi kunci.');
+        }
+    }
+
+    private function validateImages(Validator $validator): void
+    {
+        if ($validator->errors()->hasAny(['images', 'images.*', 'image_order', 'image_order.*'])) {
+            return;
+        }
+
+        $uploadCount = count($this->uploadedImages());
+        $ownedIds = $this->product()?->images()->pluck('id')->all() ?? [];
+        foreach ($this->imageOrder() ?? [] as $token) {
+            [$kind, $reference] = $this->parseToken($token);
+            $isValid = $kind === 'id' ? in_array($reference, $ownedIds, true) : $reference < $uploadCount;
+
+            if (! $isValid) {
+                $validator->errors()->add('image_order', 'Susunan gambar tidak valid. Muat ulang halaman lalu coba lagi.');
+
                 return;
             }
+        }
 
-            $uploadCount = count($this->uploadedImages());
-            $ownedIds = $this->product()?->images()->pluck('id')->all() ?? [];
-            foreach ($this->imageOrder() ?? [] as $token) {
-                [$kind, $reference] = $this->parseToken($token);
-                $isValid = $kind === 'id' ? in_array($reference, $ownedIds, true) : $reference < $uploadCount;
+        $imageCount = count($this->finalImageOrder($ownedIds));
 
-                if (! $isValid) {
-                    $validator->errors()->add('image_order', 'Susunan gambar tidak valid. Muat ulang halaman lalu coba lagi.');
-
-                    return;
-                }
-            }
-
-            $imageCount = count($this->finalImageOrder($ownedIds));
-
-            if ($imageCount > self::MAX_IMAGES) {
-                $validator->errors()->add('images', 'Maksimal '.self::MAX_IMAGES.' gambar per produk.');
-            }
-        }];
+        if ($imageCount > self::MAX_IMAGES) {
+            $validator->errors()->add('images', 'Maksimal '.self::MAX_IMAGES.' gambar per produk.');
+        }
     }
 
     /**
-     * Data kolom produk saja (tanpa field gambar).
+     * Data kolom produk saja (tanpa field gambar & spesifikasi).
      *
      * @return array<string, mixed>
      */
     public function productAttributes(): array
     {
-        return $this->safe()->except(['images', 'image_order']);
+        return $this->safe()->except(['images', 'image_order', 'specs']);
+    }
+
+    /**
+     * Spesifikasi berurutan dengan label & nilai yang sudah dirapikan.
+     *
+     * @return list<array{label: string, value: string, is_key: bool}>|null null bila field tidak dikirim
+     */
+    public function specs(): ?array
+    {
+        if (! $this->exists('specs')) {
+            return null;
+        }
+
+        return array_values(array_map(fn (mixed $spec) => [
+            'label' => trim((string) ($spec['label'] ?? '')),
+            'value' => trim((string) ($spec['value'] ?? '')),
+            'is_key' => filter_var($spec['is_key'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        ], array_filter((array) $this->input('specs', []), 'is_array')));
     }
 
     /**
@@ -190,6 +248,16 @@ class ProductRequest extends FormRequest
             'image_order.*.distinct' => 'Susunan gambar tidak valid.',
             'image_order.*.regex' => 'Susunan gambar tidak valid.',
             'image_order.*.string' => 'Susunan gambar tidak valid.',
+            'specs.array' => 'Spesifikasi tidak valid.',
+            'specs.max' => 'Maksimal '.self::MAX_SPECS.' baris spesifikasi.',
+            'specs.*.array' => 'Spesifikasi tidak valid.',
+            'specs.*.label.required' => 'Label spesifikasi wajib diisi.',
+            'specs.*.label.string' => 'Label spesifikasi tidak valid.',
+            'specs.*.label.max' => 'Label spesifikasi maksimal 60 karakter.',
+            'specs.*.value.required' => 'Nilai spesifikasi wajib diisi.',
+            'specs.*.value.string' => 'Nilai spesifikasi tidak valid.',
+            'specs.*.value.max' => 'Nilai spesifikasi maksimal 100 karakter.',
+            'specs.*.is_key.boolean' => 'Tanda spesifikasi kunci tidak valid.',
         ];
     }
 }

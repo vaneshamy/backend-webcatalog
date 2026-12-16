@@ -24,7 +24,7 @@ class CatalogController extends Controller
     {
         $products = Product::query()
             ->published()
-            ->with(['category', 'images'])
+            ->with(['category', 'images', 'specs'])
             ->search($request->string('search')->toString())
             ->when(
                 $request->filled('category'),
@@ -47,7 +47,7 @@ class CatalogController extends Controller
 
         $products = Product::query()
             ->published()
-            ->with(['category', 'images'])
+            ->with(['category', 'images', 'specs'])
             ->withUnitsSold()
             ->orderByDesc('units_sold')
             ->newestFirst()
@@ -64,7 +64,7 @@ class CatalogController extends Controller
     {
         $product = Product::query()
             ->published()
-            ->with(['category', 'images'])
+            ->with(['category', 'images', 'specs'])
             ->where('slug', $slug)
             ->firstOrFail();
 

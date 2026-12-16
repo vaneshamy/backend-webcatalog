@@ -125,6 +125,16 @@ class Product extends Model
     }
 
     /**
+     * Spesifikasi terurut sesuai susunan di form admin.
+     *
+     * @return HasMany<ProductSpec, $this>
+     */
+    public function specs(): HasMany
+    {
+        return $this->hasMany(ProductSpec::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
      * Hanya produk yang boleh tampil di katalog publik.
      *
      * @param  Builder<Product>  $query
