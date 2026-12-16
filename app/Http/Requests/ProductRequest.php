@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\ProductStatus;
+use App\Enums\ProductVariantType;
 use App\Models\Product;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -21,6 +22,9 @@ use Illuminate\Validation\Validator;
  *
  * Spesifikasi: `specs[i][label|value|is_key]` adalah daftar lengkap berurutan yang menggantikan
  * spesifikasi lama. `specs` kosong menghapus semuanya; tanpa `specs`, spesifikasi lama dipertahankan.
+ *
+ * Varian: `variants[i][type|name|color_hex|image_index]` dengan aturan penggantian yang sama.
+ * `color_hex` wajib untuk warna; `image_index` (model saja) menunjuk posisi di susunan akhir galeri.
  */
 class ProductRequest extends FormRequest
 {
@@ -32,6 +36,8 @@ class ProductRequest extends FormRequest
      * Spesifikasi kunci tampil sebagai chip di kartu katalog dan angka besar di detail produk.
      */
     public const MAX_KEY_SPECS = 4;
+
+    public const MAX_VARIANTS_PER_TYPE = 12;
 
     private const ORDER_TOKEN = '/^(id|new):(\d+)$/';
 
@@ -68,6 +74,12 @@ class ProductRequest extends FormRequest
             'specs.*.label' => ['required', 'string', 'max:60'],
             'specs.*.value' => ['required', 'string', 'max:100'],
             'specs.*.is_key' => ['sometimes', 'boolean'],
+            'variants' => ['sometimes', 'nullable', 'array', 'max:'.(self::MAX_VARIANTS_PER_TYPE * 2)],
+            'variants.*' => ['array:type,name,color_hex,image_index'],
+            'variants.*.type' => ['required', Rule::enum(ProductVariantType::class)],
+            'variants.*.name' => ['required', 'string', 'max:40'],
+            'variants.*.color_hex' => ['nullable', 'required_if:variants.*.type,color', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'variants.*.image_index' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -80,7 +92,41 @@ class ProductRequest extends FormRequest
      */
     public function after(): array
     {
-        return [$this->validateImages(...), $this->validateSpecs(...)];
+        return [$this->validateImages(...), $this->validateSpecs(...), $this->validateVariants(...)];
+    }
+
+    /**
+     * Nama varian tidak kembar per jenis, jumlah per jenis dibatasi, dan foto model harus ada
+     * di susunan akhir galeri.
+     */
+    private function validateVariants(Validator $validator): void
+    {
+        if ($validator->errors()->hasAny(['variants', 'variants.*', 'images', 'images.*', 'image_order', 'image_order.*'])) {
+            return;
+        }
+
+        $variants = $this->variants() ?? [];
+        $imageCount = count($this->finalImageOrder($this->product()?->images()->pluck('id')->all() ?? []));
+        $seen = [];
+
+        foreach ($variants as $index => $variant) {
+            $key = $variant['type']->value.':'.mb_strtolower($variant['name']);
+            if (isset($seen[$key])) {
+                $validator->errors()->add("variants.{$index}.name", 'Nama varian tidak boleh sama.');
+            }
+            $seen[$key] = true;
+
+            if ($variant['image_index'] !== null && $variant['image_index'] >= $imageCount) {
+                $validator->errors()->add("variants.{$index}.image_index", 'Foto varian tidak ada di galeri.');
+            }
+        }
+
+        foreach (ProductVariantType::cases() as $type) {
+            $count = count(array_filter($variants, fn (array $variant) => $variant['type'] === $type));
+            if ($count > self::MAX_VARIANTS_PER_TYPE) {
+                $validator->errors()->add('variants', 'Maksimal '.self::MAX_VARIANTS_PER_TYPE." varian {$type->label()}.");
+            }
+        }
     }
 
     private function validateSpecs(Validator $validator): void
@@ -137,7 +183,33 @@ class ProductRequest extends FormRequest
      */
     public function productAttributes(): array
     {
-        return $this->safe()->except(['images', 'image_order', 'specs']);
+        return $this->safe()->except(['images', 'image_order', 'specs', 'variants']);
+    }
+
+    /**
+     * Varian berurutan (null bila field tidak dikirim). Warna tanpa foto, model tanpa kode warna.
+     *
+     * @return list<array{type: ProductVariantType, name: string, color_hex: string|null, image_index: int|null}>|null
+     */
+    public function variants(): ?array
+    {
+        if (! $this->exists('variants')) {
+            return null;
+        }
+
+        return array_values(array_map(function (array $variant): array {
+            $type = ProductVariantType::from($variant['type']);
+            $isColor = $type === ProductVariantType::Color;
+
+            return [
+                'type' => $type,
+                'name' => trim((string) $variant['name']),
+                'color_hex' => $isColor ? strtoupper((string) $variant['color_hex']) : null,
+                'image_index' => ! $isColor && isset($variant['image_index']) && $variant['image_index'] !== ''
+                    ? (int) $variant['image_index']
+                    : null,
+            ];
+        }, array_filter((array) $this->input('variants', []), 'is_array')));
     }
 
     /**
@@ -258,6 +330,18 @@ class ProductRequest extends FormRequest
             'specs.*.value.string' => 'Nilai spesifikasi tidak valid.',
             'specs.*.value.max' => 'Nilai spesifikasi maksimal 100 karakter.',
             'specs.*.is_key.boolean' => 'Tanda spesifikasi kunci tidak valid.',
+            'variants.array' => 'Varian tidak valid.',
+            'variants.max' => 'Terlalu banyak varian.',
+            'variants.*.array' => 'Varian tidak valid.',
+            'variants.*.type.required' => 'Jenis varian wajib diisi.',
+            'variants.*.type.enum' => 'Jenis varian tidak valid.',
+            'variants.*.name.required' => 'Nama varian wajib diisi.',
+            'variants.*.name.string' => 'Nama varian tidak valid.',
+            'variants.*.name.max' => 'Nama varian maksimal 40 karakter.',
+            'variants.*.color_hex.required_if' => 'Kode warna wajib diisi.',
+            'variants.*.color_hex.regex' => 'Kode warna harus berformat #RRGGBB.',
+            'variants.*.image_index.integer' => 'Foto varian tidak valid.',
+            'variants.*.image_index.min' => 'Foto varian tidak valid.',
         ];
     }
 }

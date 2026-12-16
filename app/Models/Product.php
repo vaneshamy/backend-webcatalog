@@ -135,6 +135,16 @@ class Product extends Model
     }
 
     /**
+     * Varian model & warna, terurut per jenis sesuai susunan di form admin.
+     *
+     * @return HasMany<ProductVariant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)->orderBy('type', 'desc')->orderBy('position')->orderBy('id');
+    }
+
+    /**
      * Hanya produk yang boleh tampil di katalog publik.
      *
      * @param  Builder<Product>  $query

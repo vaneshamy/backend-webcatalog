@@ -77,6 +77,7 @@ Mencakup: login & rate limit, akses admin tanpa token, katalog hanya menampilkan
 - **Notifikasi stok**: daftar produk Published yang stoknya habis atau menipis untuk ikon lonceng di header admin.
 - **Ubah stok dengan riwayat**: stok diisi saat produk dibuat (tercatat sebagai *Stok awal*), setelah itu hanya berubah lewat mutasi barang masuk/keluar dengan alasan (restock, retur, terjual via WhatsApp, rusak/hilang, koreksi stok opname). Server menghitung stok baru di dalam transaksi dengan kunci baris, menolak stok minus, dan mencatat siapa yang mengubah. Form ubah produk menolak field `stock`.
 - **Kategori (CRUD)**: nama unik, slug otomatis. Kategori yang masih memiliki produk **tidak dapat dihapus** (409), dijaga juga oleh foreign key `restrict` di database.
+- **Keunggulan per kategori**: `highlights[]` berisi `icon` (dari daftar tetap `CategoryHighlight::ICONS`), `title` (maks. 60), dan `description` opsional (maks. 160), maksimal 6. Ini adalah daftar lengkap berurutan yang menggantikan keunggulan lama: array kosong menghapus semuanya, dan tanpa field ini keunggulan tidak diubah. Ditampilkan di `/catalog/categories` dan di `category.highlights` pada detail produk katalog.
 - **Produk (CRUD)**: nama, kategori, harga, stok, deskripsi, status, dan galeri gambar opsional (maks. 8 gambar, JPG/PNG/WEBP maks. 2 MB per gambar). Gambar pertama adalah **cover**. Gambar yang dibuang atau produk yang dihapus ikut menghapus file-nya.
 - **Pencarian & filter**: admin berdasarkan nama, kategori, dan status; katalog berdasarkan nama dan kategori.
 - **Status publikasi**: `draft`, `published`, `archived`. Hanya `published` yang tampil di katalog; detail produk non-published dibalas 404.
@@ -114,7 +115,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 | GET | `/admin/products/{id}/stock-movements` | Riwayat stok produk, terbaru dulu (10 per halaman) |
 | POST | `/admin/products/{id}/stock-movements` | Catat barang masuk/keluar: `{ direction: in/out, quantity, reason, note }`. `reason` = `restock`/`return` (masuk), `damaged` (keluar), `opname` (keduanya). Penjualan dicatat lewat pesanan (`sold`), bukan di sini. 422 bila stok jadi minus. Respons: mutasi + `product` terbaru |
 | GET | `/admin/stock-alerts` | Produk Published dengan stok habis/menipis (maks. 20, stok tersedikit dulu) + `meta.total`, `meta.out_of_stock`, `meta.threshold` |
-| GET, POST | `/admin/categories` | Daftar (+ `products_count`) / tambah |
+| GET, POST | `/admin/categories` | Daftar (+ `products_count`, `highlights`) / tambah |
 | GET, PUT, DELETE | `/admin/categories/{id}` | Detail / ubah / hapus (409 bila masih punya produk) |
 | GET | `/admin/products?search=&category_id=&status=&stock=&image=&sort=&direction=&page=&per_page=` | Daftar semua status + pencarian & filter. `stock` = `out` (habis) / `low` (≤ 10), `image=none` = tanpa gambar. `sort` = `created_at`/`name`/`price`/`stock`, `direction` = `asc`/`desc` (bawaan: terbaru) |
 | POST | `/admin/products` | Tambah (`multipart/form-data`): `images[]` file baru, `image_order[]` susunan galeri (lihat di bawah) |
@@ -133,6 +134,7 @@ Semua endpoint berawalan `/api` dan membalas JSON. Endpoint admin wajib header `
 - `image_order[]`: susunan akhir galeri, berisi `id:{id gambar lama}` atau `new:{indeks di images[]}`. Elemen pertama menjadi cover; gambar lama yang tidak disebut dihapus. `image_order` kosong menghapus semua gambar.
 - Tanpa `image_order`, gambar lama tetap dan file baru ditambahkan di belakang.
 - `specs[i][label]`, `specs[i][value]`, `specs[i][is_key]` (`1`/`0`): daftar lengkap spesifikasi berurutan yang menggantikan spesifikasi lama. Maksimal 20 baris, label tidak boleh kembar, dan maksimal 4 spesifikasi kunci. `specs` kosong menghapus semuanya; tanpa `specs`, spesifikasi lama dipertahankan. Respons produk menyertakan `specs: [{label, value, is_key}]`.
+- `variants[i][type]` (`model`/`color`), `variants[i][name]` (maks. 40), `variants[i][color_hex]` (`#RRGGBB`, wajib untuk warna), `variants[i][image_index]` (opsional, hanya model): daftar lengkap pilihan pembeli yang menggantikan varian lama. `image_index` menunjuk posisi foto pada susunan akhir galeri (`image_order`). Maksimal 12 varian per jenis dan nama tidak boleh kembar dalam satu jenis. `variants` kosong menghapus semuanya; tanpa `variants`, varian lama dipertahankan. Varian hanya pilihan: stok dan harga tetap milik produk. Respons detail menyertakan `variants: [{type, name, color_hex, image_id}]` (model lebih dulu, lalu warna); bila fotonya dihapus, model tetap ada tanpa foto (`image_id: null`).
 
 Format error:
 
@@ -158,7 +160,7 @@ Karena `MAIL_MAILER=log`, email reset tidak dikirim sungguhan. Untuk mencobanya:
 
 Untuk mengembalikan kata sandi admin ke `password123`, jalankan `php artisan db:seed --class=AdminSeeder`.
 
-Untuk database yang sudah ada sebelum fitur spesifikasi, jalankan `php artisan migrate` lalu `php artisan db:seed --class=ProductSpecSeeder`. Seeder ini hanya mengisi spesifikasi contoh untuk produk yang belum punya spesifikasi.
+Untuk database yang sudah ada sebelum fitur spesifikasi dan keunggulan, jalankan `php artisan migrate`, lalu `php artisan db:seed --class=ProductSpecSeeder`, `php artisan db:seed --class=CategoryHighlightSeeder`, dan `php artisan db:seed --class=ProductVariantSeeder`. Seeder tersebut hanya mengisi data contoh untuk produk atau kategori yang belum punya data tersebut.
 Untuk email sungguhan, isi konfigurasi SMTP (`MAIL_MAILER=smtp`, `MAIL_HOST`, dst.) di `.env`.
 
 ## Struktur Kode
@@ -188,9 +190,11 @@ tests/Feature/                              # Auth, Catalog, Category, Product
 ### Desain database
 
 - **categories**: `id`, `name` (unik), `slug` (unik), `description`, timestamps.
+- **category_highlights**: `id`, `category_id` (FK → categories, `cascade on delete`), `icon` (30), `title` (60), `description` (160, nullable), `position`, timestamps. Index (`category_id`, `position`).
 - **products**: `id`, `category_id` (FK → categories, `restrict on delete`), `name` (index), `slug` (unik), `price` decimal(15,2), `stock` unsigned int, `description`, `status` enum (index, default `draft`), timestamps.
 - **product_images**: `id`, `product_id` (FK → products, `cascade on delete`), `path`, `position` (0 = cover), timestamps. Index (`product_id`, `position`).
 - **product_specs**: `id`, `product_id` (FK → products, `cascade on delete`), `label` (60), `value` (100), `is_key` (spesifikasi kunci), `position`, timestamps. Index (`product_id`, `position`). Berbentuk label + nilai agar tiap kategori bebas menentukan spesifikasinya tanpa migrasi baru.
+- **product_variants**: `id`, `product_id` (FK → products, `cascade on delete`), `type` (`model`/`color`), `name` (40), `color_hex` (char 7, nullable), `product_image_id` (FK → product_images, nullable, `null on delete`), `position`, timestamps. Index (`product_id`, `type`, `position`).
 - **stock_movements**: `id`, `product_id` (FK → products, `cascade on delete`), `user_id` (FK → users, `null on delete`), `quantity` (bertanda: + masuk, − keluar), `stock_after`, `reason`, `note`, timestamps. Hanya ditambah, tidak pernah diubah/dihapus; `products.stock` adalah saldo terkini yang diperbarui dalam transaksi yang sama.
 - **users** + **personal_access_tokens** (Sanctum) + **password_reset_tokens** bawaan Laravel.
 

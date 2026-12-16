@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Category;
+use App\Models\CategoryHighlight;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -25,6 +26,10 @@ class CategoryResource extends JsonResource
             'slug' => $this->slug,
             'description' => $this->description,
             'products_count' => (int) ($this->products_count ?? 0),
+            'highlights' => $this->whenLoaded(
+                'highlights',
+                fn () => $this->highlights->map(fn (CategoryHighlight $highlight) => $highlight->toPublicArray())->values(),
+            ),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

@@ -21,4 +21,14 @@ class Category extends Model
     {
         return $this->hasMany(Product::class);
     }
+
+    /**
+     * Keunggulan terurut sesuai susunan di form admin.
+     *
+     * @return HasMany<CategoryHighlight, $this>
+     */
+    public function highlights(): HasMany
+    {
+        return $this->hasMany(CategoryHighlight::class)->orderBy('position')->orderBy('id');
+    }
 }

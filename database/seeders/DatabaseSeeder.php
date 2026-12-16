@@ -16,8 +16,10 @@ class DatabaseSeeder extends Seeder
         $this->call([
             AdminSeeder::class,
             CategorySeeder::class,
+            CategoryHighlightSeeder::class,
             ProductSeeder::class,
             ProductSpecSeeder::class,
+            ProductVariantSeeder::class,
         ]);
     }
 }

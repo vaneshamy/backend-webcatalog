@@ -64,7 +64,7 @@ class CatalogController extends Controller
     {
         $product = Product::query()
             ->published()
-            ->with(['category', 'images', 'specs'])
+            ->with(['category.highlights', 'images', 'specs', 'variants'])
             ->where('slug', $slug)
             ->firstOrFail();
 
@@ -77,6 +77,7 @@ class CatalogController extends Controller
     public function categories(): AnonymousResourceCollection
     {
         $categories = Category::query()
+            ->with('highlights')
             ->withCount(['products' => fn (Builder $query) => $query->published()])
             ->orderBy('name')
             ->get();

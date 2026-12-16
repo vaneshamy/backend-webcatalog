@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Enums\ProductStatus;
+use App\Enums\ProductVariantType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BulkProductRequest;
 use App\Http\Requests\BulkUpdateProductStatusRequest;
@@ -24,7 +25,7 @@ class ProductController extends Controller
 {
     private const IMAGE_DIRECTORY = 'products';
 
-    private const RELATIONS = ['category', 'images', 'specs'];
+    private const RELATIONS = ['category', 'images', 'specs', 'variants'];
 
     /**
      * Kolom yang boleh dipakai untuk mengurutkan daftar admin (nilai `sort`).
@@ -138,7 +139,7 @@ class ProductController extends Controller
     }
 
     /**
-     * Simpan produk beserta galeri & spesifikasinya dalam satu transaksi. File baru diunggah lebih
+     * Simpan produk beserta galeri, spesifikasi & variannya dalam satu transaksi. File baru diunggah lebih
      * dulu dan dihapus lagi bila penyimpanan gagal; file gambar yang dibuang baru dihapus setelah berhasil.
      */
     private function saveProduct(ProductRequest $request, Product $product): void
@@ -153,7 +154,11 @@ class ProductController extends Controller
                 $product->save();
                 $this->syncSpecs($product, $request->specs());
 
-                return $this->syncImages($product, $request->finalImageOrder($product->images()->pluck('id')->all()), $uploadedPaths);
+                $removedPaths = $this->syncImages($product, $request->finalImageOrder($product->images()->pluck('id')->all()), $uploadedPaths);
+                // Setelah galeri tersusun, posisi foto = indeks yang dipilih untuk varian model.
+                $this->syncVariants($product, $request->variants());
+
+                return $removedPaths;
             });
         } catch (Throwable $exception) {
             Storage::disk('public')->delete($uploadedPaths);
@@ -181,6 +186,33 @@ class ProductController extends Controller
             $specs,
             array_keys($specs),
         ));
+    }
+
+    /**
+     * Ganti seluruh varian dengan daftar baru (urutan per jenis = posisi). Null = tidak diubah.
+     *
+     * @param  list<array{type: ProductVariantType, name: string, color_hex: string|null, image_index: int|null}>|null  $variants
+     */
+    private function syncVariants(Product $product, ?array $variants): void
+    {
+        if ($variants === null) {
+            return;
+        }
+
+        $imageIds = $product->images()->pluck('id')->all();
+        $positions = [];
+
+        $product->variants()->delete();
+        foreach ($variants as $variant) {
+            $type = $variant['type']->value;
+            $product->variants()->create([
+                'type' => $variant['type'],
+                'name' => $variant['name'],
+                'color_hex' => $variant['color_hex'],
+                'product_image_id' => $variant['image_index'] !== null ? ($imageIds[$variant['image_index']] ?? null) : null,
+                'position' => $positions[$type] = ($positions[$type] ?? -1) + 1,
+            ]);
+        }
     }
 
     /**
