@@ -43,6 +43,13 @@ class Product extends Model
     public const DEFAULT_UNIT = 'pcs';
 
     /**
+     * Satuan jual yang boleh dipilih admin (sama dengan UNITS di frontend).
+     *
+     * @var list<string>
+     */
+    public const UNITS = ['batang', 'lembar', 'pcs', 'm', 'm²', 'roll', 'dus', 'pak', 'set'];
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [

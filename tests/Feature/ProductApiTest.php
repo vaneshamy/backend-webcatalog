@@ -91,9 +91,9 @@ class ProductApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['unit' => 'Satuan wajib diisi.']);
 
-        $this->putJson("/api/admin/products/{$product->id}", [...$this->validInput($product), 'unit' => str_repeat('a', 21)])
+        $this->putJson("/api/admin/products/{$product->id}", [...$this->validInput($product), 'unit' => 'karung'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['unit' => 'Satuan maksimal 20 karakter.']);
+            ->assertJsonValidationErrors(['unit' => 'Pilih satuan dari daftar.']);
     }
 
     public function test_non_image_upload_is_rejected(): void
