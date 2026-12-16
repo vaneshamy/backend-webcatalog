@@ -27,15 +27,7 @@ class DashboardController extends Controller
      */
     public function __invoke(): JsonResponse
     {
-        $countsByStatus = Product::query()
-            ->toBase()
-            ->selectRaw('status, count(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        // Status tanpa produk tetap tampil dengan nilai 0.
-        $statusCounts = collect(ProductStatus::values())
-            ->mapWithKeys(fn (string $status) => [$status => (int) ($countsByStatus[$status] ?? 0)]);
+        $statusCounts = Product::countByStatus(Product::query());
 
         $latestProducts = Product::query()->with(['category', 'images'])->newestFirst()->limit(5)->get();
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CategoryRequest;
 use App\Http\Resources\CategoryResource;
 use App\Models\Category;
+use App\Models\Product;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
@@ -27,9 +28,14 @@ class CategoryController extends Controller
         return $this->resource($category);
     }
 
+    /**
+     * Detail kategori beserta jumlah produknya per status (meta.status_counts).
+     */
     public function show(Category $category): CategoryResource
     {
-        return $this->resource($category);
+        return $this->resource($category)->additional([
+            'meta' => ['status_counts' => Product::countByStatus($category->products()->getQuery())],
+        ]);
     }
 
     public function update(CategoryRequest $request, Category $category): CategoryResource

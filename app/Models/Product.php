@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -152,6 +153,23 @@ class Product extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(ProductVariant::class)->orderBy('type', 'desc')->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * Jumlah produk per status dari query yang diberikan; status tanpa produk tetap bernilai 0.
+     *
+     * @param  Builder<Product>  $query
+     * @return Collection<string, int>
+     */
+    public static function countByStatus(Builder $query): Collection
+    {
+        $countsByStatus = $query->toBase()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        return collect(ProductStatus::values())
+            ->mapWithKeys(fn (string $status) => [$status => (int) ($countsByStatus[$status] ?? 0)]);
     }
 
     /**
